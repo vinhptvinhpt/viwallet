@@ -37,8 +37,8 @@ model Wallet {
   icon             String        @default("wallet")
   color            String        @default("#2563EB")
   currency         String
-  initialBalance   Int           @default(0)
-  currentBalance   Int           @default(0)
+  initialBalance   Float           @default(0)
+  currentBalance   Float           @default(0)
   type             WalletType    @default(CASH)
   excludeFromTotal Boolean       @default(false)
   archived         Boolean       @default(false)
@@ -85,10 +85,10 @@ model Transaction {
   categoryId        String
   tripId            String?
   type              TransactionType @default(EXPENSE)
-  amount            Int
+  amount            Float
   currency          String
   exchangeRate      Decimal?        @db.Decimal(18, 8)
-  convertedAmount   Int
+  convertedAmount   Float
   date              DateTime
   note              String?
   photos            String[]
@@ -117,7 +117,7 @@ model Budget {
   userId         String
   name           String
   type           BudgetType
-  amount         Int
+  amount         Float
   currency       String
   categoryId     String?
   period         BudgetPeriod @default(MONTHLY)
@@ -150,7 +150,7 @@ model Trip {
   baseCurrency  String
   startDate     DateTime
   endDate       DateTime?
-  budgetAmount  Int?
+  budgetAmount  Float?
   people        String[]
   createdAt     DateTime      @default(now())
   user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -192,8 +192,8 @@ model Transfer {
   userId       String
   fromWalletId String
   toWalletId   String
-  amount       Int
-  toAmount     Int
+  amount       Float
+  toAmount     Float
   exchangeRate Decimal? @db.Decimal(18, 8)
   date         DateTime
   note         String?
@@ -209,8 +209,8 @@ model SavingsGoal {
   name          String
   icon          String             @default("target")
   color         String             @default("#5DD6A8")
-  targetAmount  Int
-  currentAmount Int                @default(0)
+  targetAmount  Float
+  currentAmount Float                @default(0)
   currency      String
   deadline      DateTime?
   status        GoalStatus         @default(ACTIVE)
@@ -222,7 +222,7 @@ model SavingsGoal {
 model GoalContribution {
   id       String      @id @default(uuid())
   goalId   String
-  amount   Int
+  amount   Float
   walletId String?
   date     DateTime
   note     String?
@@ -234,8 +234,8 @@ model Debt {
   userId          String
   direction       DebtDirection
   counterparty    String
-  amount          Int
-  remainingAmount Int
+  amount          Float
+  remainingAmount Float
   currency        String
   dueDate         DateTime?
   note            String?
@@ -248,7 +248,7 @@ model Debt {
 model DebtPayment {
   id       String   @id @default(uuid())
   debtId   String
-  amount   Int
+  amount   Float
   walletId String?
   date     DateTime
   note     String?
@@ -337,7 +337,7 @@ model GroupExpense {
   id             String         @id @default(uuid())
   groupId        String
   paidByMemberId String
-  amount         Int            // integer minor units (cents)
+  amount         Float            // integer minor units (cents)
   description    String
   splitMode      SplitMode      @default(EQUAL)
   expenseDate    DateTime
@@ -358,7 +358,7 @@ model ExpenseShare {
   id            String       @id @default(uuid())
   expenseId     String
   memberId      String
-  shareAmount   Int          // integer minor units (cents)
+  shareAmount   Float          // integer minor units (cents)
   rawSplitValue String?
   createdAt     DateTime     @default(now())
   expense       GroupExpense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
@@ -373,7 +373,7 @@ model Settlement {
   groupId        String
   payerMemberId  String
   payeeMemberId  String
-  amount         Int         // integer minor units (cents)
+  amount         Float         // integer minor units (cents)
   settlementDate DateTime
   note           String?
   recordedById   String
