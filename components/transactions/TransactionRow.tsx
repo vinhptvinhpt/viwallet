@@ -97,19 +97,32 @@ export function TransactionRow({
         transition={{ type: 'spring', stiffness: 400, damping: 25 }}
         onClick={() => onClick?.(tx)}
       >
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 min-w-0">
           <IconTile
             icon={getCategoryIcon(tx.category.icon)}
             color={tx.category.color}
             size={40}
           />
-          <div>
-            <p className="text-sm font-medium text-text-primary">{tx.category.name}</p>
-            <p className="text-xs text-text-secondary">{tx.note || tx.wallet.name}</p>
+          <div className="min-w-0">
+            <p className="text-sm font-medium text-text-primary truncate">{tx.category.name}</p>
+            <p className="text-xs text-text-secondary truncate">{tx.note || tx.wallet.name}</p>
+            {tx.labels && tx.labels.length > 0 && (
+              <div className="flex flex-wrap gap-1 mt-1">
+                {tx.labels.map(l => (
+                  <span
+                    key={l.id}
+                    className="px-1.5 py-px rounded-full text-[10px] font-medium text-white"
+                    style={{ background: l.color }}
+                  >
+                    {l.name}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
         </div>
         <p
-          className={`font-semibold tabular-nums text-sm ${
+          className={`shrink-0 pl-2 font-semibold tabular-nums text-sm ${
             isIncome ? 'text-success' : 'text-text-primary'
           }`}
         >

@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server'
 import { getUser } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { buildTransactionWhere } from '@/lib/txn-filter'
+import { TX_INCLUDE } from '@/lib/txn-include'
+import { ownedLabelIds } from '@/lib/labels'
 import { z } from 'zod'
 
 export const dynamic = 'force-dynamic'
@@ -21,6 +23,7 @@ const transactionSchema = z.object({
   withPeople: z.array(z.string()).default([]),
   location: z.string().nullable().optional(),
   isRecurring: z.boolean().default(false),
+  labelIds: z.array(z.string().uuid()).max(20).optional(),
 })
 
 export async function GET(request: Request) {
@@ -33,11 +36,7 @@ export async function GET(request: Request) {
 
   const transactions = await prisma.transaction.findMany({
     where: buildTransactionWhere(user.id, Object.fromEntries(searchParams)),
-    include: {
-      category: { select: { id: true, name: true, icon: true, color: true } },
-      wallet: { select: { id: true, name: true, currency: true, color: true } },
-      trip: { select: { id: true, name: true } },
-    },
+    include: TX_INCLUDE,
     orderBy: { date: 'desc' },
     take: limit,
     skip: offset,
@@ -54,13 +53,16 @@ export async function POST(request: Request) {
   const parsed = transactionSchema.safeParse(body)
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
 
+  const { labelIds, ...fields } = parsed.data
+  const labels = await ownedLabelIds(user.id, labelIds)
   const transaction = await prisma.transaction.create({
-    data: { ...parsed.data, userId: user.id, date: new Date(parsed.data.date) },
-    include: {
-      category: { select: { id: true, name: true, icon: true, color: true } },
-      wallet: { select: { id: true, name: true, currency: true, color: true } },
-      trip: { select: { id: true, name: true } },
+    data: {
+      ...fields,
+      userId: user.id,
+      date: new Date(fields.date),
+      ...(labels?.length && { labels: { connect: labels.map((id) => ({ id })) } }),
     },
+    include: TX_INCLUDE,
   })
 
   // Update wallet balance: income adds, expense subtracts

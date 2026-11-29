@@ -195,7 +195,12 @@ export function TransactionsView({ initialTransactions, initialWallets }: Transa
                 key={key}
                 className="flex items-center gap-2 px-2.5 py-1.5 bg-primary/10 text-primary text-xs font-medium rounded-full"
               >
-                <span>{key}: {value}</span>
+                <span>
+                  {key === 'categoryIds' ? `Categories (${value.split(',').length})`
+                    : key === 'labelIds' ? `Labels (${value.split(',').length})`
+                    : key === 'walletId' ? `Wallet: ${wallets.find(w => w.id === value)?.name ?? '…'}`
+                    : `${key}: ${value}`}
+                </span>
                 <button
                   onClick={() => handleRemoveFilter(key)}
                   className="hover:text-primary/70"

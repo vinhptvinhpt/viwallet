@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server'
 import { getUser } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { z } from 'zod'
+import { TX_INCLUDE } from '@/lib/txn-include'
+import { ownedLabelIds } from '@/lib/labels'
 
 export const dynamic = 'force-dynamic'
 
@@ -17,6 +19,7 @@ const updateSchema = z.object({
   photos: z.array(z.string()).optional(),
   withPeople: z.array(z.string()).optional(),
   location: z.string().nullable().optional(),
+  labelIds: z.array(z.string().uuid()).max(20).optional(),
 })
 
 export async function PATCH(
@@ -35,19 +38,18 @@ export async function PATCH(
   const parsed = updateSchema.safeParse(body)
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
 
-  const data: Record<string, unknown> = { ...parsed.data }
-  if (parsed.data.date) {
-    data.date = new Date(parsed.data.date)
+  const { labelIds, ...fields } = parsed.data
+  const data: Record<string, unknown> = { ...fields }
+  if (fields.date) {
+    data.date = new Date(fields.date)
   }
+  const labels = await ownedLabelIds(user.id, labelIds)
+  if (labels) data.labels = { set: labels.map((labelId) => ({ id: labelId })) }
 
   const transaction = await prisma.transaction.update({
     where: { id },
     data,
-    include: {
-      category: { select: { id: true, name: true, icon: true, color: true } },
-      wallet: { select: { id: true, name: true, currency: true, color: true } },
-      trip: { select: { id: true, name: true } },
-    },
+    include: TX_INCLUDE,
   })
 
   // Correct wallet balance if amount or type changed

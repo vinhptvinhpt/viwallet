@@ -1,17 +1,20 @@
 'use client'
 import { useState, useEffect, useRef } from 'react'
-import { motion, AnimatePresence } from 'motion/react'
+import { motion, AnimatePresence, useDragControls } from 'motion/react'
+import { format } from 'date-fns'
+import { X, Paperclip, ArrowLeftRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { AmountInput } from '@/components/shared/AmountInput'
 import { CategoryPicker } from '@/components/shared/CategoryPicker'
+import { LabelPicker } from '@/components/shared/LabelPicker'
 import { useAppReducedMotion } from '@/components/motion/useReducedMotion'
 import SuccessCheck from '@/components/motion/SuccessCheck'
 import PillToggle from '@/components/ui/PillToggle'
 import { createClient } from '@/lib/supabase/client'
 import { validateReceiptFiles } from '@/lib/attachments'
 import { haptic } from '@/lib/haptics'
-import type { Wallet, TransactionWithRelations } from '@/types'
+import type { Wallet, TransactionWithRelations, LabelRef } from '@/types'
 
 interface TransactionModalProps {
   open: boolean
@@ -20,48 +23,72 @@ interface TransactionModalProps {
   wallets: Wallet[]
 }
 
+type Mode = 'EXPENSE' | 'INCOME' | 'TRANSFER'
+
 const MODE_OPTIONS = [
   { label: 'Expense', value: 'EXPENSE' },
   { label: 'Income', value: 'INCOME' },
   { label: 'Transfer', value: 'TRANSFER' },
 ]
 
+const fieldClass =
+  'w-full bg-surface-2 border border-hairline rounded-[var(--radius-md)] px-3 py-2 text-sm text-text-primary outline-none focus:border-primary'
+
+const today = () => format(new Date(), 'yyyy-MM-dd')
+
+// Today keeps the current time so same-day entries stay in order; other days use local noon.
+function dateToIso(day: string) {
+  return day === today() ? new Date().toISOString() : new Date(`${day}T12:00:00`).toISOString()
+}
+
+function useIsDesktop() {
+  const [desktop, setDesktop] = useState(false)
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 1024px)')
+    const update = () => setDesktop(mq.matches)
+    update()
+    mq.addEventListener('change', update)
+    return () => mq.removeEventListener('change', update)
+  }, [])
+  return desktop
+}
+
 export function TransactionModal({ open, onClose, onSave, wallets }: TransactionModalProps) {
-  const [mode, setMode] = useState<'EXPENSE' | 'INCOME' | 'TRANSFER'>('EXPENSE')
+  const [mode, setMode] = useState<Mode>('EXPENSE')
   const [amount, setAmount] = useState(0)
-  const [currency, setCurrency] = useState(wallets[0]?.currency ?? 'VND')
   const [walletId, setWalletId] = useState(wallets[0]?.id ?? '')
   const [categoryId, setCategoryId] = useState('')
+  const [labels, setLabels] = useState<LabelRef[]>([])
   const [note, setNote] = useState('')
-  const [date, setDate] = useState(new Date().toISOString().split('T')[0])
+  const [date, setDate] = useState(today)
   const [exchangeRate, setExchangeRate] = useState<number | null>(null)
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [entryKey, setEntryKey] = useState(0)
 
-  // Receipt state
   const [receiptFiles, setReceiptFiles] = useState<File[]>([])
   const [receiptError, setReceiptError] = useState<string | null>(null)
+  const fileRef = useRef<HTMLInputElement>(null)
 
-  // Transfer-specific state
   const [fromWalletId, setFromWalletId] = useState(wallets[0]?.id ?? '')
   const [toWalletId, setToWalletId] = useState(wallets[1]?.id ?? wallets[0]?.id ?? '')
 
   const reducedMotion = useAppReducedMotion()
+  const isDesktop = useIsDesktop()
+  const dragControls = useDragControls()
   const panelRef = useRef<HTMLDivElement>(null)
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => () => { if (closeTimerRef.current) clearTimeout(closeTimerRef.current) }, [])
 
-  // 1. Reset shared fields when mode changes to prevent cross-mode data bleed
   useEffect(() => {
     setAmount(0)
     setExchangeRate(null)
     setCategoryId('')
-    setWalletId(wallets[0]?.id ?? '')
-    setNote('')
-  }, [mode]) // eslint-disable-line react-hooks/exhaustive-deps
+    setError(null)
+  }, [mode])
 
-  // 1b. Reset receipt state when modal opens/closes
   useEffect(() => {
     if (!open) {
       setReceiptFiles([])
@@ -69,7 +96,6 @@ export function TransactionModal({ open, onClose, onSave, wallets }: Transaction
     }
   }, [open])
 
-  // 2. Escape-to-close
   useEffect(() => {
     if (!open) return
     function handleKeyDown(e: KeyboardEvent) {
@@ -79,21 +105,16 @@ export function TransactionModal({ open, onClose, onSave, wallets }: Transaction
     return () => document.removeEventListener('keydown', handleKeyDown)
   }, [open, onClose])
 
-  // 3. Body scroll lock
   useEffect(() => {
     if (!open) return
     document.body.style.overflow = 'hidden'
     return () => { document.body.style.overflow = '' }
   }, [open])
 
-  // 4. Focus management — move focus into panel on open, trap Tab within it
   useEffect(() => {
     if (!open) return
     const panel = panelRef.current
     if (!panel) return
-    // Focus the panel itself so screen-readers announce it
-    panel.focus()
-
     function getFocusable(): HTMLElement[] {
       return Array.from(
         panel!.querySelectorAll<HTMLElement>(
@@ -101,7 +122,6 @@ export function TransactionModal({ open, onClose, onSave, wallets }: Transaction
         )
       ).filter(el => !el.closest('[hidden]'))
     }
-
     function trapTab(e: KeyboardEvent) {
       if (e.key !== 'Tab') return
       const focusable = getFocusable()
@@ -110,24 +130,25 @@ export function TransactionModal({ open, onClose, onSave, wallets }: Transaction
       const last = focusable[focusable.length - 1]
       if (e.shiftKey) {
         if (document.activeElement === first) { e.preventDefault(); last.focus() }
-      } else {
-        if (document.activeElement === last) { e.preventDefault(); first.focus() }
-      }
+      } else if (document.activeElement === last) { e.preventDefault(); first.focus() }
     }
     panel.addEventListener('keydown', trapTab)
     return () => panel.removeEventListener('keydown', trapTab)
   }, [open])
 
   const selectedWallet = wallets.find(w => w.id === walletId)
-  const showExchangeRate = selectedWallet && selectedWallet.currency !== currency
-
-  // Transfer-specific derived values
+  const currency = selectedWallet?.currency ?? 'VND'
   const fromWallet = wallets.find(w => w.id === fromWalletId)
   const toWallet = wallets.find(w => w.id === toWalletId)
   const transferCurrenciesDiffer = !!(fromWallet && toWallet && fromWallet.currency !== toWallet.currency)
-  const toAmount = transferCurrenciesDiffer && exchangeRate
-    ? Math.round(amount * exchangeRate)
-    : amount
+  const toAmount = transferCurrenciesDiffer && exchangeRate ? Math.round(amount * exchangeRate) : amount
+
+  const canSave =
+    !saving &&
+    amount > 0 &&
+    (mode === 'TRANSFER'
+      ? !!fromWalletId && !!toWalletId && fromWalletId !== toWalletId && (!transferCurrenciesDiffer || !!exchangeRate)
+      : !!categoryId && !!walletId)
 
   function handleReceiptChange(e: React.ChangeEvent<HTMLInputElement>) {
     const files = Array.from(e.target.files ?? [])
@@ -143,7 +164,6 @@ export function TransactionModal({ open, onClose, onSave, wallets }: Transaction
   }
 
   async function uploadReceipts(txnId: string, userId: string): Promise<string[]> {
-    if (receiptFiles.length === 0) return []
     const supabase = createClient()
     const paths: string[] = []
     for (const file of receiptFiles) {
@@ -154,39 +174,43 @@ export function TransactionModal({ open, onClose, onSave, wallets }: Transaction
     return paths
   }
 
-  async function handleSave() {
-    if (mode === 'TRANSFER') {
-      if (!amount || !fromWalletId || !toWalletId || fromWalletId === toWalletId) return
-      if (transferCurrenciesDiffer && !exchangeRate) return
-      setSaving(true)
-      try {
+  function finish(addAnother: boolean) {
+    haptic()
+    setSaved(true)
+    if (addAnother) {
+      setAmount(0)
+      setCategoryId('')
+      setNote('')
+      setReceiptFiles([])
+      if (fileRef.current) fileRef.current.value = ''
+      setEntryKey(k => k + 1)
+      closeTimerRef.current = setTimeout(() => setSaved(false), 900)
+    } else {
+      closeTimerRef.current = setTimeout(() => { setSaved(false); onClose() }, 700)
+    }
+  }
+
+  async function save(addAnother: boolean) {
+    if (!canSave) return
+    setSaving(true)
+    setError(null)
+    try {
+      if (mode === 'TRANSFER') {
         const res = await fetch('/api/transfers', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            fromWalletId,
-            toWalletId,
-            amount,
-            toAmount,
+            fromWalletId, toWalletId, amount, toAmount,
             exchangeRate: transferCurrenciesDiffer ? exchangeRate : undefined,
-            date: new Date(date).toISOString(),
+            date: dateToIso(date),
             note: note || undefined,
           }),
         })
-        if (res.ok) {
-          haptic()
-          setSaved(true)
-          closeTimerRef.current = setTimeout(() => { setSaved(false); onClose() }, 900)
-        }
-      } finally {
-        setSaving(false)
+        if (!res.ok) { setError('Could not save transfer'); return }
+        finish(addAnother)
+        return
       }
-      return
-    }
 
-    if (!amount || !categoryId || !walletId) return
-    setSaving(true)
-    try {
       const convertedAmount = exchangeRate ? Math.round(amount * exchangeRate) : amount
       const res = await fetch('/api/transactions', {
         method: 'POST',
@@ -194,50 +218,45 @@ export function TransactionModal({ open, onClose, onSave, wallets }: Transaction
         body: JSON.stringify({
           walletId, categoryId, type: mode, amount, currency,
           exchangeRate, convertedAmount,
-          date: new Date(date).toISOString(),
+          date: dateToIso(date),
           note: note || null, photos: [], withPeople: [],
+          labelIds: labels.map(l => l.id),
         }),
       })
-      if (res.ok) {
-        const tx = await res.json()
+      if (!res.ok) { setError('Could not save transaction'); return }
+      let tx: TransactionWithRelations = await res.json()
 
-        // Upload receipts after transaction is created; if upload fails, tx still exists
-        if (receiptFiles.length > 0) {
-          try {
-            const supabase = createClient()
-            const { data: { user } } = await supabase.auth.getUser()
-            if (user) {
-              const paths = await uploadReceipts(tx.id, user.id)
-              if (paths.length > 0) {
-                const patchRes = await fetch(`/api/transactions/${tx.id}`, {
-                  method: 'PATCH',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ photos: paths }),
-                })
-                if (patchRes.ok) {
-                  const updated = await patchRes.json()
-                  haptic()
-                  onSave(updated)
-                  setSaved(true)
-                  closeTimerRef.current = setTimeout(() => { setSaved(false); onClose() }, 900)
-                  return
-                }
-              }
-            }
-          } catch {
-            // Upload failed — transaction still saved, just no photos
+      if (receiptFiles.length > 0) {
+        try {
+          const { data: { user } } = await createClient().auth.getUser()
+          const paths = user ? await uploadReceipts(tx.id, user.id) : []
+          if (paths.length > 0) {
+            const patchRes = await fetch(`/api/transactions/${tx.id}`, {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ photos: paths }),
+            })
+            if (patchRes.ok) tx = await patchRes.json()
           }
+        } catch {
+          // Upload failed — transaction is still saved without photos
         }
-
-        haptic()
-        onSave(tx)
-        setSaved(true)
-        setTimeout(() => { setSaved(false); onClose() }, 900)
       }
+      onSave(tx)
+      finish(addAnother)
     } finally {
       setSaving(false)
     }
   }
+
+  const walletSelect = (value: string, onChange: (v: string) => void, label: string) => (
+    <label className="block">
+      <span className="text-[11px] font-medium text-text-secondary uppercase tracking-wide">{label}</span>
+      <select value={value} onChange={e => onChange(e.target.value)} className={`${fieldClass} mt-1`}>
+        {wallets.map(w => <option key={w.id} value={w.id}>{w.name} ({w.currency})</option>)}
+      </select>
+    </label>
+  )
 
   return (
     <AnimatePresence>
@@ -251,155 +270,156 @@ export function TransactionModal({ open, onClose, onSave, wallets }: Transaction
             transition={reducedMotion ? { duration: 0 } : undefined}
             onClick={onClose}
           />
-          <motion.div
-            ref={panelRef}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="tx-modal-title"
-            tabIndex={-1}
-            className="fixed inset-x-0 bottom-0 z-50 bg-surface rounded-t-[var(--radius-lg)] p-5 max-h-[90vh] overflow-y-auto outline-none"
-            initial={{ y: '100%' }}
-            animate={{ y: 0 }}
-            exit={{ y: '100%' }}
-            transition={
-              reducedMotion
-                ? { duration: 0 }
-                : { type: 'spring', stiffness: 300, damping: 30 }
-            }
-            drag={reducedMotion ? false : 'y'}
-            dragConstraints={{ top: 0, bottom: 0 }}
-            dragElastic={0.2}
-            onDragEnd={(_, info) => { if (info.offset.y > 120) onClose() }}
-          >
-            <h2 id="tx-modal-title" className="text-base font-semibold text-text-primary mb-4">Add Transaction</h2>
-
-            {/* Success feedback */}
-            {saved && (
-              <div className="flex justify-center py-4">
-                <SuccessCheck show={saved} />
-              </div>
-            )}
-
-            <div className="mb-4">
-              <PillToggle
-                options={MODE_OPTIONS}
-                value={mode}
-                onChange={v => setMode(v as 'EXPENSE' | 'INCOME' | 'TRANSFER')}
-              />
-            </div>
-
-            {mode === 'TRANSFER' ? (
-              <>
-                <div className="mt-3">
-                  <label className="text-xs text-text-secondary mb-1 block">From Wallet</label>
-                  <select value={fromWalletId} onChange={e => setFromWalletId(e.target.value)}
-                    className="w-full bg-surface-2 border border-hairline rounded-lg px-3 py-2 text-sm text-text-primary">
-                    {wallets.map(w => <option key={w.id} value={w.id}>{w.name} ({w.currency})</option>)}
-                  </select>
+          <div className="fixed inset-0 z-50 flex items-end lg:items-center justify-center pointer-events-none">
+            <motion.div
+              ref={panelRef}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="tx-modal-title"
+              tabIndex={-1}
+              className="pointer-events-auto w-full lg:max-w-[480px] bg-surface rounded-t-[var(--radius-lg)] lg:rounded-[var(--radius-lg)] shadow-[var(--shadow-elevated)] max-h-[92vh] overflow-y-auto outline-none"
+              initial={isDesktop ? { opacity: 0, scale: 0.96 } : { y: '100%' }}
+              animate={isDesktop ? { opacity: 1, scale: 1 } : { y: 0 }}
+              exit={isDesktop ? { opacity: 0, scale: 0.96 } : { y: '100%' }}
+              transition={reducedMotion ? { duration: 0 } : isDesktop ? { duration: 0.15 } : { type: 'spring', stiffness: 380, damping: 34 }}
+              drag={reducedMotion || isDesktop ? false : 'y'}
+              dragConstraints={{ top: 0, bottom: 0 }}
+              dragElastic={0.2}
+              dragListener={false}
+              dragControls={dragControls}
+              onDragEnd={(_, info) => { if (info.offset.y > 120) onClose() }}
+            >
+              {!isDesktop && (
+                <div
+                  onPointerDown={e => dragControls.start(e)}
+                  className="flex justify-center pt-2 -mb-2 touch-none cursor-grab"
+                  aria-hidden
+                >
+                  <span className="w-10 h-1 rounded-full bg-text-secondary/30" />
                 </div>
-                <div className="mt-3">
-                  <label className="text-xs text-text-secondary mb-1 block">To Wallet</label>
-                  <select value={toWalletId} onChange={e => setToWalletId(e.target.value)}
-                    className="w-full bg-surface-2 border border-hairline rounded-lg px-3 py-2 text-sm text-text-primary">
-                    {wallets.map(w => <option key={w.id} value={w.id}>{w.name} ({w.currency})</option>)}
-                  </select>
-                </div>
-                <div className="mt-3">
-                  <AmountInput value={amount} onChange={setAmount} currency={fromWallet?.currency ?? 'VND'} />
-                </div>
-                {transferCurrenciesDiffer && (
-                  <div className="mt-3">
-                    <label className="text-xs text-text-secondary mb-1 block">
-                      Exchange Rate (1 {fromWallet?.currency} = ? {toWallet?.currency})
-                    </label>
-                    <Input
-                      type="number"
-                      placeholder="Enter rate"
-                      onChange={e => setExchangeRate(parseFloat(e.target.value) || null)}
-                      className="bg-surface-2 border-hairline"
-                    />
-                    {exchangeRate && (
-                      <p className="text-xs text-text-secondary mt-1">
-                        You will receive {toAmount} {toWallet?.currency}
-                      </p>
-                    )}
-                  </div>
-                )}
-              </>
-            ) : (
-              <>
-                <div>
-                  <AmountInput value={amount} onChange={setAmount} currency={currency} />
-                </div>
-                {showExchangeRate && (
-                  <div className="mt-3">
-                    <label className="text-xs text-text-secondary mb-1 block">Exchange Rate (1 {currency} = ? {selectedWallet.currency})</label>
-                    <Input
-                      type="number"
-                      placeholder="Enter rate"
-                      onChange={e => setExchangeRate(parseFloat(e.target.value) || null)}
-                      className="bg-surface-2 border-hairline"
-                    />
-                  </div>
-                )}
-                <div className="mt-4">
-                  <CategoryPicker value={categoryId} onChange={setCategoryId} type={mode as 'EXPENSE' | 'INCOME'} />
-                </div>
-                <div className="mt-3">
-                  <label className="text-xs text-text-secondary mb-1 block">Wallet</label>
-                  <select value={walletId} onChange={e => setWalletId(e.target.value)}
-                    className="w-full bg-surface-2 border border-hairline rounded-lg px-3 py-2 text-sm text-text-primary">
-                    {wallets.map(w => <option key={w.id} value={w.id}>{w.name} ({w.currency})</option>)}
-                  </select>
-                </div>
-              </>
-            )}
-
-            <div className="mt-3">
-              <Input type="date" value={date} onChange={e => setDate(e.target.value)}
-                className="bg-surface-2 border-hairline text-text-primary" />
-            </div>
-            <div className="mt-3">
-              <Input placeholder="Note (optional)" value={note} onChange={e => setNote(e.target.value)}
-                className="bg-surface-2 border-hairline" />
-            </div>
-
-            {/* Receipt file input — only for expense/income, not transfer */}
-            {mode !== 'TRANSFER' && (
-              <div className="mt-3">
-                <label className="text-xs text-text-secondary mb-1 block">Add receipts</label>
-                <input
-                  type="file"
-                  accept="image/*"
-                  multiple
-                  onChange={handleReceiptChange}
-                  className="w-full text-sm text-text-secondary file:mr-3 file:py-1.5 file:px-3 file:rounded-[var(--radius-md)] file:border-0 file:text-xs file:font-medium file:bg-primary/10 file:text-primary hover:file:bg-primary/20 cursor-pointer"
-                />
-                {receiptError && (
-                  <p className="text-xs text-destructive mt-1">{receiptError}</p>
-                )}
-                {receiptFiles.length > 0 && (
-                  <p className="text-xs text-text-secondary mt-1">{receiptFiles.length} image{receiptFiles.length !== 1 ? 's' : ''} selected</p>
-                )}
-              </div>
-            )}
-
-            <div className="pb-4">
-              <Button
-                onClick={handleSave}
-                disabled={
-                  saving ||
-                  !amount ||
-                  (mode === 'TRANSFER'
-                    ? !fromWalletId || !toWalletId || fromWalletId === toWalletId || (transferCurrenciesDiffer && !exchangeRate)
-                    : !categoryId)
-                }
-                className="w-full mt-4"
+              )}
+              <form
+                onSubmit={e => { e.preventDefault(); save(false) }}
+                className="p-4 space-y-3"
               >
-                {saving ? 'Saving...' : mode === 'TRANSFER' ? 'Transfer' : 'Save Transaction'}
-              </Button>
-            </div>
-          </motion.div>
+                <div className="flex items-center justify-between">
+                  <h2 id="tx-modal-title" className="text-base font-semibold text-text-primary">Add transaction</h2>
+                  <div className="flex items-center gap-2">
+                    {saved && <SuccessCheck show={saved} />}
+                    <button
+                      type="button"
+                      onClick={onClose}
+                      aria-label="Close"
+                      className="p-1.5 rounded-[var(--radius-md)] text-text-secondary hover:bg-surface-2"
+                    >
+                      <X size={18} />
+                    </button>
+                  </div>
+                </div>
+
+                <PillToggle options={MODE_OPTIONS} value={mode} onChange={v => setMode(v as Mode)} />
+
+                <AmountInput
+                  key={`${mode}-${entryKey}`}
+                  autoFocus
+                  value={amount}
+                  onChange={setAmount}
+                  currency={mode === 'TRANSFER' ? fromWallet?.currency ?? 'VND' : currency}
+                />
+
+                {mode === 'TRANSFER' ? (
+                  <>
+                    <div className="grid grid-cols-[1fr_auto_1fr] items-end gap-2">
+                      {walletSelect(fromWalletId, setFromWalletId, 'From')}
+                      <button
+                        type="button"
+                        aria-label="Swap wallets"
+                        onClick={() => { setFromWalletId(toWalletId); setToWalletId(fromWalletId) }}
+                        className="mb-1 p-1.5 rounded-full text-text-secondary hover:text-primary hover:bg-surface-2"
+                      >
+                        <ArrowLeftRight size={16} />
+                      </button>
+                      {walletSelect(toWalletId, setToWalletId, 'To')}
+                    </div>
+                    {fromWalletId === toWalletId && (
+                      <p className="text-xs text-danger">Choose two different wallets</p>
+                    )}
+                    {transferCurrenciesDiffer && (
+                      <div>
+                        <Input
+                          type="number"
+                          inputMode="decimal"
+                          placeholder={`Rate: 1 ${fromWallet?.currency} = ? ${toWallet?.currency}`}
+                          onChange={e => setExchangeRate(parseFloat(e.target.value) || null)}
+                          className="bg-surface-2 border-hairline"
+                        />
+                        {exchangeRate && (
+                          <p className="text-xs text-text-secondary mt-1">
+                            Receives {(toAmount / 100).toLocaleString('en-US')} {toWallet?.currency}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                    <label className="block">
+                      <span className="text-[11px] font-medium text-text-secondary uppercase tracking-wide">Date</span>
+                      <input type="date" value={date} onChange={e => setDate(e.target.value)} className={`${fieldClass} mt-1`} />
+                    </label>
+                  </>
+                ) : (
+                  <>
+                    <CategoryPicker value={categoryId} onChange={setCategoryId} type={mode} />
+                    <div className="grid grid-cols-2 gap-2">
+                      {walletSelect(walletId, setWalletId, 'Wallet')}
+                      <label className="block">
+                        <span className="text-[11px] font-medium text-text-secondary uppercase tracking-wide">Date</span>
+                        <input type="date" value={date} onChange={e => setDate(e.target.value)} className={`${fieldClass} mt-1`} />
+                      </label>
+                    </div>
+                    <LabelPicker value={labels} onChange={setLabels} />
+                  </>
+                )}
+
+                <div className="flex gap-2">
+                  <input
+                    placeholder="Note (optional)"
+                    value={note}
+                    onChange={e => setNote(e.target.value)}
+                    maxLength={500}
+                    className={fieldClass}
+                  />
+                  {mode !== 'TRANSFER' && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => fileRef.current?.click()}
+                        aria-label="Attach receipt"
+                        className={`relative shrink-0 px-3 rounded-[var(--radius-md)] border border-hairline bg-surface-2 ${receiptFiles.length ? 'text-primary' : 'text-text-secondary'} hover:text-primary`}
+                      >
+                        <Paperclip size={16} />
+                        {receiptFiles.length > 0 && (
+                          <span className="absolute -top-1.5 -right-1.5 min-w-4 h-4 px-1 rounded-full bg-primary text-white text-[10px] leading-4">
+                            {receiptFiles.length}
+                          </span>
+                        )}
+                      </button>
+                      <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={handleReceiptChange} />
+                    </>
+                  )}
+                </div>
+                {receiptError && <p className="text-xs text-danger">{receiptError}</p>}
+                {error && <p className="text-xs text-danger">{error}</p>}
+
+                <div className="flex gap-2 pt-1 pb-[env(safe-area-inset-bottom)]">
+                  <Button type="button" variant="outline" disabled={!canSave} onClick={() => save(true)} className="flex-1">
+                    Save & new
+                  </Button>
+                  <Button type="submit" disabled={!canSave} className="flex-[2]">
+                    {saving ? 'Saving…' : mode === 'TRANSFER' ? 'Transfer' : 'Save'}
+                  </Button>
+                </div>
+              </form>
+            </motion.div>
+          </div>
         </>
       )}
     </AnimatePresence>

@@ -28,6 +28,19 @@ model User {
   groupMemberships    GroupMember[]
   createdExpenses     GroupExpense[]
   recordedSettlements Settlement[]
+  labels              Label[]
+}
+
+model Label {
+  id           String        @id @default(uuid())
+  userId       String
+  name         String
+  color        String        @default("#7C6FE8")
+  createdAt    DateTime      @default(now())
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions Transaction[]
+
+  @@unique([userId, name])
 }
 
 model Wallet {
@@ -103,6 +116,7 @@ model Transaction {
   category          Category        @relation(fields: [categoryId], references: [id])
   trip              Trip?           @relation(fields: [tripId], references: [id])
   recurringRule     RecurringRule?  @relation(fields: [recurringRuleId], references: [id])
+  labels            Label[]
 }
 
 enum TransactionType {

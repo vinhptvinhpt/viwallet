@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation'
 import { getUser } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { TX_INCLUDE } from '@/lib/txn-include'
 import { TransactionsView } from '@/components/transactions/TransactionsView'
 
 export default async function TransactionsPage() {
@@ -14,7 +15,7 @@ export default async function TransactionsPage() {
       where: { userId: user.id },
       orderBy: { date: 'desc' },
       take: 50,
-      include: { wallet: true, category: true },
+      include: TX_INCLUDE,
     }),
     prisma.wallet.findMany({
       where: { userId: user.id, archived: false },

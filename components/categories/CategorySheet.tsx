@@ -24,13 +24,20 @@ interface CategorySheetProps {
   onClose: () => void
   onSaved: (category: Category) => void
   editing?: Category | null
+  categories?: Category[]
 }
 
-export function CategorySheet({ open, onClose, onSaved, editing }: CategorySheetProps) {
+export function CategorySheet({ open, onClose, onSaved, editing, categories = [] }: CategorySheetProps) {
   const [name, setName] = useState('')
   const [icon, setIcon] = useState('circle-dot')
   const [color, setColor] = useState('#7C6FE8')
   const [type, setType] = useState<'EXPENSE' | 'INCOME'>('EXPENSE')
+  const [parentId, setParentId] = useState('')
+
+  const hasChildren = !!editing && categories.some(c => c.parentCategoryId === editing.id)
+  const parentOptions = categories
+    .filter(c => c.type === type && !c.parentCategoryId && c.id !== editing?.id)
+    .sort((a, b) => a.name.localeCompare(b.name))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -44,11 +51,13 @@ export function CategorySheet({ open, onClose, onSaved, editing }: CategorySheet
         setIcon(editing.icon)
         setColor(editing.color)
         setType(editing.type as 'EXPENSE' | 'INCOME')
+        setParentId(editing.parentCategoryId ?? '')
       } else {
         setName('')
         setIcon('circle-dot')
         setColor('#7C6FE8')
         setType('EXPENSE')
+        setParentId('')
       }
       setError(null)
     }
@@ -81,14 +90,19 @@ export function CategorySheet({ open, onClose, onSaved, editing }: CategorySheet
       const res = await fetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: name.trim(), icon, color, type }),
+        body: JSON.stringify({
+          name: name.trim(), icon, color,
+          ...(!editing && { type }),
+          parentCategoryId: parentId || null,
+        }),
       })
       if (res.ok) {
         const saved = await res.json()
         onSaved(saved)
         onClose()
       } else {
-        setError('Failed to save. Please try again.')
+        const body = await res.json().catch(() => null)
+        setError(typeof body?.error === 'string' ? body.error : 'Failed to save. Please try again.')
       }
     } finally {
       setSaving(false)
@@ -152,7 +166,7 @@ export function CategorySheet({ open, onClose, onSaved, editing }: CategorySheet
                     <button
                       key={t}
                       type="button"
-                      onClick={() => setType(t)}
+                      onClick={() => { setType(t); setParentId('') }}
                       className={`flex-1 py-1.5 text-sm font-medium rounded-[var(--radius-pill)] transition-colors duration-100 ${
                         type === t ? 'bg-hero text-on-hero' : 'text-text-secondary'
                       }`}
@@ -163,6 +177,24 @@ export function CategorySheet({ open, onClose, onSaved, editing }: CategorySheet
                 </div>
               </div>
             )}
+
+            {/* Parent group */}
+            <div className="mb-4">
+              <label htmlFor="cat-parent" className="text-xs text-text-secondary mb-1 block">Group</label>
+              <select
+                id="cat-parent"
+                value={parentId}
+                onChange={e => setParentId(e.target.value)}
+                disabled={hasChildren}
+                className="w-full bg-surface-2 border border-hairline rounded-[var(--radius-md)] px-3 py-2 text-sm text-text-primary disabled:opacity-60"
+              >
+                <option value="">None (top-level group)</option>
+                {parentOptions.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+              {hasChildren && (
+                <p className="text-xs text-text-secondary mt-1">This category is a group with sub-categories, so it stays top-level.</p>
+              )}
+            </div>
 
             {/* Color */}
             <div className="mb-4">

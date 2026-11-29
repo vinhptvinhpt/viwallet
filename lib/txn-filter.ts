@@ -1,6 +1,6 @@
 type Query = {
   q?: string; minAmount?: string; maxAmount?: string
-  categoryIds?: string; walletId?: string; tripId?: string
+  categoryIds?: string; labelIds?: string; walletId?: string; tripId?: string
   type?: string; from?: string; to?: string
 }
 
@@ -14,6 +14,7 @@ export function buildTransactionWhere(userId: string, q: Query): Record<string, 
     where.convertedAmount = range
   }
   if (q.categoryIds) where.categoryId = { in: q.categoryIds.split(',').filter(Boolean) }
+  if (q.labelIds) where.labels = { some: { id: { in: q.labelIds.split(',').filter(Boolean) } } }
   if (q.walletId) where.walletId = q.walletId
   if (q.tripId) where.tripId = q.tripId
   if (q.type) where.type = q.type

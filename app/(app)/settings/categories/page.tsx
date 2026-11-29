@@ -39,11 +39,17 @@ export default function CategoriesSettingsPage() {
   }
 
   async function handleDelete(cat: Category) {
-    if (!confirm(`Delete "${cat.name}"? Existing transactions using this category will keep their data.`)) return
+    if (!confirm(`Delete "${cat.name}"? Sub-categories will move to the top level.`)) return
     setDeletingId(cat.id)
     try {
-      await fetch(`/api/categories/${cat.id}`, { method: 'DELETE' })
-      setCategories(prev => prev.filter(c => c.id !== cat.id))
+      const res = await fetch(`/api/categories/${cat.id}`, { method: 'DELETE' })
+      if (!res.ok) {
+        alert(`Could not delete "${cat.name}". It is probably still used by transactions or budgets.`)
+        return
+      }
+      setCategories(prev =>
+        prev.filter(c => c.id !== cat.id).map(c => (c.parentCategoryId === cat.id ? { ...c, parentCategoryId: null } : c)),
+      )
     } finally {
       setDeletingId(null)
     }
@@ -52,8 +58,18 @@ export default function CategoriesSettingsPage() {
   function openCreate() { setEditing(null); setSheetOpen(true) }
   function openEdit(cat: Category) { setEditing(cat); setSheetOpen(true) }
 
-  const expense = categories.filter(c => c.type === 'EXPENSE')
-  const income = categories.filter(c => c.type === 'INCOME')
+  const grouped = (t: 'EXPENSE' | 'INCOME') => {
+    const ofType = categories.filter(c => c.type === t)
+    const ids = new Set(ofType.map(c => c.id))
+    const isTop = (c: Category) => !c.parentCategoryId || !ids.has(c.parentCategoryId)
+    const byName = (a: Category, b: Category) => a.name.localeCompare(b.name)
+    return ofType.filter(isTop).sort(byName).flatMap(top => [
+      top,
+      ...ofType.filter(c => c.parentCategoryId === top.id).sort(byName),
+    ])
+  }
+  const expense = grouped('EXPENSE')
+  const income = grouped('INCOME')
 
   return (
     <div className="p-6 max-w-2xl mx-auto">
@@ -98,9 +114,10 @@ export default function CategoriesSettingsPage() {
               <div className="bg-surface rounded-[var(--radius-lg)] shadow-[var(--shadow-card)] overflow-hidden divide-y divide-[var(--color-border-hairline)]">
                 {items.map(cat => {
                   const isSystem = cat.userId === null
+                  const isChild = !!cat.parentCategoryId && items.some(c => c.id === cat.parentCategoryId)
                   return (
-                    <div key={cat.id} className="flex items-center gap-3 px-4 py-3">
-                      <IconTile icon={getCategoryIcon(cat.icon)} color={cat.color} size={40} />
+                    <div key={cat.id} className={`flex items-center gap-3 pr-4 py-2.5 ${isChild ? 'pl-12' : 'pl-4'}`}>
+                      <IconTile icon={getCategoryIcon(cat.icon)} color={cat.color} size={isChild ? 32 : 40} />
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-medium text-text-primary">{cat.name}</p>
                         {isSystem && (
@@ -143,6 +160,7 @@ export default function CategoriesSettingsPage() {
         onClose={() => setSheetOpen(false)}
         onSaved={handleSaved}
         editing={editing}
+        categories={categories}
       />
     </div>
   )

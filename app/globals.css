@@ -197,3 +197,10 @@
     -webkit-tap-highlight-color: transparent;
   }
 }
+
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}

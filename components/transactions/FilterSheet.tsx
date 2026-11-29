@@ -5,7 +5,8 @@ import { X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useAppReducedMotion } from '@/components/motion/useReducedMotion'
-import type { Wallet } from '@/types'
+import { matchesSearch } from '@/lib/search'
+import type { Wallet, CategoryWithUsage, LabelRef } from '@/types'
 
 interface FilterSheetProps {
   open: boolean
@@ -19,6 +20,7 @@ interface FilterState {
   minAmount: string
   maxAmount: string
   categoryIds: string
+  labelIds: string
   walletId: string
   type: string
   from: string
@@ -32,26 +34,33 @@ const TYPE_OPTIONS = [
   { label: 'Debt/Loan', value: 'DEBT_LOAN' },
 ]
 
-const CATEGORY_OPTIONS = [
-  { id: 'food', name: 'Food', icon: '🍽️' },
-  { id: 'transport', name: 'Transport', icon: '🚗' },
-  { id: 'entertainment', name: 'Entertainment', icon: '🎬' },
-  { id: 'shopping', name: 'Shopping', icon: '🛍️' },
-  { id: 'utilities', name: 'Utilities', icon: '💡' },
-  { id: 'health', name: 'Health', icon: '🏥' },
-]
-
 export function FilterSheet({ open, onClose, onApply, wallets = [] }: FilterSheetProps) {
   const [filters, setFilters] = useState<FilterState>({
     q: '',
     minAmount: '',
     maxAmount: '',
     categoryIds: '',
+    labelIds: '',
     walletId: '',
     type: '',
     from: '',
     to: '',
   })
+  const [categories, setCategories] = useState<CategoryWithUsage[]>([])
+  const [labels, setLabels] = useState<LabelRef[]>([])
+  const [catQuery, setCatQuery] = useState('')
+
+  useEffect(() => {
+    if (!open || categories.length) return
+    fetch('/api/categories').then(r => r.json()).then(d => { if (Array.isArray(d)) setCategories(d) })
+    fetch('/api/labels').then(r => r.json()).then(d => { if (Array.isArray(d)) setLabels(d) })
+  }, [open, categories.length])
+
+  const selectedCats = filters.categoryIds.split(',').filter(Boolean)
+  const visibleCats = categories
+    .filter(c => selectedCats.includes(c.id) || matchesSearch(c.name, catQuery))
+    .sort((a, b) => Number(selectedCats.includes(b.id)) - Number(selectedCats.includes(a.id)) || b.usage - a.usage)
+    .slice(0, catQuery ? 30 : 12)
 
   const reducedMotion = useAppReducedMotion()
   const panelRef = useRef<HTMLDivElement>(null)
@@ -82,6 +91,7 @@ export function FilterSheet({ open, onClose, onApply, wallets = [] }: FilterShee
     if (filters.minAmount) params.minAmount = filters.minAmount
     if (filters.maxAmount) params.maxAmount = filters.maxAmount
     if (filters.categoryIds) params.categoryIds = filters.categoryIds
+    if (filters.labelIds) params.labelIds = filters.labelIds
     if (filters.walletId) params.walletId = filters.walletId
     if (filters.type) params.type = filters.type
     if (filters.from) params.from = filters.from
@@ -90,15 +100,12 @@ export function FilterSheet({ open, onClose, onApply, wallets = [] }: FilterShee
     onClose()
   }
 
-  function toggleCategory(id: string) {
-    const ids = filters.categoryIds.split(',').filter(Boolean)
-    const idx = ids.indexOf(id)
-    if (idx > -1) {
-      ids.splice(idx, 1)
-    } else {
-      ids.push(id)
-    }
-    setFilters(prev => ({ ...prev, categoryIds: ids.join(',') }))
+  function toggleId(key: 'categoryIds' | 'labelIds', id: string) {
+    setFilters(prev => {
+      const ids = prev[key].split(',').filter(Boolean)
+      const next = ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id]
+      return { ...prev, [key]: next.join(',') }
+    })
   }
 
   function toggleType(value: string) {
@@ -114,11 +121,13 @@ export function FilterSheet({ open, onClose, onApply, wallets = [] }: FilterShee
       minAmount: '',
       maxAmount: '',
       categoryIds: '',
+      labelIds: '',
       walletId: '',
       type: '',
       from: '',
       to: '',
     })
+    setCatQuery('')
   }
 
   const hasActiveFilters = Object.values(filters).some(v => v)
@@ -203,25 +212,54 @@ export function FilterSheet({ open, onClose, onApply, wallets = [] }: FilterShee
             {/* Category chips */}
             <div className="mb-4">
               <label className="text-xs text-text-secondary mb-2 block font-medium">Categories</label>
+              <Input
+                placeholder="Search categories…"
+                value={catQuery}
+                onChange={e => setCatQuery(e.target.value)}
+                className="bg-surface-2 border-hairline mb-2"
+              />
               <div className="flex flex-wrap gap-2">
-                {CATEGORY_OPTIONS.map(cat => {
-                  const isSelected = filters.categoryIds.split(',').includes(cat.id)
+                {visibleCats.map(cat => {
+                  const isSelected = selectedCats.includes(cat.id)
                   return (
                     <button
                       key={cat.id}
-                      onClick={() => toggleCategory(cat.id)}
+                      onClick={() => toggleId('categoryIds', cat.id)}
                       className={`px-3 py-1.5 rounded-full text-xs font-medium transition-all ${
                         isSelected
                           ? 'bg-primary text-white'
                           : 'bg-surface-2 text-text-primary hover:bg-surface-2/80'
                       }`}
                     >
-                      {cat.icon} {cat.name}
+                      {cat.name}
                     </button>
                   )
                 })}
               </div>
             </div>
+
+            {labels.length > 0 && (
+              <div className="mb-4">
+                <label className="text-xs text-text-secondary mb-2 block font-medium">Labels</label>
+                <div className="flex flex-wrap gap-2">
+                  {labels.map(l => {
+                    const isSelected = filters.labelIds.split(',').includes(l.id)
+                    return (
+                      <button
+                        key={l.id}
+                        onClick={() => toggleId('labelIds', l.id)}
+                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-all ${
+                          isSelected ? 'bg-primary text-white' : 'bg-surface-2 text-text-primary hover:bg-surface-2/80'
+                        }`}
+                      >
+                        <span className="w-2 h-2 rounded-full" style={{ background: l.color }} />
+                        {l.name}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
 
             {/* Type pills */}
             <div className="mb-4">
