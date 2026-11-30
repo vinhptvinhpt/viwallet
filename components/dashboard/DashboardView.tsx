@@ -7,8 +7,50 @@ import AnimatedNumber from '@/components/motion/AnimatedNumber'
 import Skeleton from '@/components/ui/Skeleton'
 import IconTile from '@/components/shared/IconTile'
 import { getCategoryIcon } from '@/components/shared/categoryIcon'
-import { UpcomingBillsCard } from '@/components/bills/UpcomingBillsCard'
+import { Banknote, CreditCard, Landmark, Smartphone, type LucideIcon } from 'lucide-react'
 import type { Wallet, BudgetWithSpent, TransactionWithRelations } from '@/types'
+
+const WALLET_ICONS: Record<string, LucideIcon> = {
+  CASH: Banknote,
+  CARD: CreditCard,
+  BANK: Landmark,
+  EWALLET: Smartphone,
+}
+
+// Dark text on light wallet colors, white otherwise.
+function textOn(hex: string) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex)
+  if (!m) return '#fff'
+  const n = parseInt(m[1], 16)
+  const lum = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255
+  return lum > 0.7 ? '#1a1a1a' : '#fff'
+}
+
+function WalletGrid({ wallets }: { wallets: Wallet[] }) {
+  if (wallets.length === 0) return null
+  return (
+    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+      {wallets.map(w => {
+        const Icon = WALLET_ICONS[w.type] ?? Banknote
+        return (
+          <div
+            key={w.id}
+            className="flex items-center gap-3 rounded-[var(--radius-md)] px-3 py-2.5 shadow-[var(--shadow-card)] min-w-0"
+            style={{ backgroundColor: w.color, color: textOn(w.color) }}
+          >
+            <Icon size={22} className="shrink-0 opacity-90" />
+            <div className="min-w-0">
+              <p className="text-sm font-semibold truncate">{w.name}</p>
+              <p className="text-sm tabular-nums truncate opacity-90">
+                {formatAmount(w.currentBalance, w.currency)}
+              </p>
+            </div>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
 
 const SpendingDonut = dynamic(
   () => import('@/components/reports/SpendingDonut').then(m => ({ default: m.SpendingDonut })),
@@ -64,6 +106,9 @@ export function DashboardView({
 
   return (
     <div className="p-5 max-w-3xl mx-auto space-y-5">
+      {/* ── Wallets overview ── */}
+      <WalletGrid wallets={wallets} />
+
       {/* ── Total Balance Header ── */}
       <div className="bg-surface rounded-[var(--radius-lg)] shadow-[var(--shadow-card)] p-5">
         <p className="text-sm font-medium text-text-secondary">Total Balance</p>
@@ -95,9 +140,6 @@ export function DashboardView({
           </div>
         )}
       </div>
-
-      {/* ── Upcoming Bills Card ── */}
-      <UpcomingBillsCard />
 
       {/* ── Hero Analytics Card ── */}
       <div className="bg-hero text-on-hero rounded-[var(--radius-lg)] p-5">
