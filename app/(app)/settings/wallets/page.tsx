@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { Wallet } from '@/types'
 import { formatAmount } from '@/lib/currency'
 import { WalletModal } from '@/components/wallets/WalletModal'
@@ -12,6 +13,7 @@ export default function WalletsSettingsPage() {
   const [loading, setLoading] = useState(true)
   const [modalOpen, setModalOpen] = useState(false)
   const [editingWallet, setEditingWallet] = useState<Wallet | null>(null)
+  const router = useRouter()
 
   async function fetchWallets() {
     setLoading(true)
@@ -82,7 +84,7 @@ export default function WalletsSettingsPage() {
         open={modalOpen}
         onOpenChange={setModalOpen}
         wallet={editingWallet}
-        onSuccess={fetchWallets}
+        onSuccess={() => { fetchWallets(); router.refresh() }}
       />
     </div>
   )

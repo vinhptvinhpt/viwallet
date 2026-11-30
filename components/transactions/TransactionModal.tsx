@@ -44,7 +44,7 @@ function dateToIso(day: string) {
 function useIsDesktop() {
   const [desktop, setDesktop] = useState(false)
   useEffect(() => {
-    const mq = window.matchMedia('(min-width: 1024px)')
+    const mq = window.matchMedia('(min-width: 640px)')
     const update = () => setDesktop(mq.matches)
     update()
     mq.addEventListener('change', update)
@@ -270,14 +270,14 @@ export function TransactionModal({ open, onClose, onSave, wallets }: Transaction
             transition={reducedMotion ? { duration: 0 } : undefined}
             onClick={onClose}
           />
-          <div className="fixed inset-0 z-50 flex items-end lg:items-center justify-center pointer-events-none">
+          <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 pointer-events-none">
             <motion.div
               ref={panelRef}
               role="dialog"
               aria-modal="true"
               aria-labelledby="tx-modal-title"
               tabIndex={-1}
-              className="pointer-events-auto w-full lg:max-w-[480px] bg-surface rounded-t-[var(--radius-lg)] lg:rounded-[var(--radius-lg)] shadow-[var(--shadow-elevated)] max-h-[92vh] overflow-y-auto outline-none"
+              className="pointer-events-auto w-full sm:max-w-[480px] bg-surface rounded-t-[var(--radius-lg)] sm:rounded-[var(--radius-lg)] shadow-[var(--shadow-elevated)] max-h-[92dvh] overflow-y-auto outline-none"
               initial={isDesktop ? { opacity: 0, scale: 0.96 } : { y: '100%' }}
               animate={isDesktop ? { opacity: 1, scale: 1 } : { y: 0 }}
               exit={isDesktop ? { opacity: 0, scale: 0.96 } : { y: '100%' }}

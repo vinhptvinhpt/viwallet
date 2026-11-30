@@ -110,6 +110,8 @@ export function TransactionsView({ initialTransactions, initialWallets }: Transa
     // Avoid re-fetching on the first render since initial data was pre-rendered on the server
     if (isFirstRender.current) {
       isFirstRender.current = false
+      // The router may serve this page from its cache, so wallets created elsewhere can be missing.
+      refreshWallets()
       return
     }
 
@@ -128,6 +130,22 @@ export function TransactionsView({ initialTransactions, initialWallets }: Transa
         setLoading(false)
       })
   }, [activeFilters])
+
+  async function refreshWallets(): Promise<Wallet[]> {
+    try {
+      const ws = await fetch('/api/wallets').then(r => r.json())
+      if (Array.isArray(ws)) {
+        setWallets(ws)
+        return ws
+      }
+    } catch {}
+    return wallets
+  }
+
+  async function openAdd() {
+    if (wallets.length === 0) await refreshWallets()
+    setShowModal(true)
+  }
 
   function handleSave(tx: TransactionWithRelations) {
     setTransactions(prev => [tx, ...prev])
@@ -262,7 +280,7 @@ export function TransactionsView({ initialTransactions, initialWallets }: Transa
 
       {/* ── FAB ── */}
       <motion.button
-        onClick={() => setShowModal(true)}
+        onClick={openAdd}
         className="fixed bottom-24 right-6 lg:bottom-8 w-14 h-14 bg-primary text-white rounded-full flex items-center justify-center shadow-[var(--shadow-elevated)] z-40"
         whileTap={{ scale: 0.92 }}
         whileHover={{ scale: 1.06 }}

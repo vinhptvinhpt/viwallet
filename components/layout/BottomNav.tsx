@@ -108,7 +108,7 @@ export function BottomNav() {
   return (
     <>
       <MoreSheet open={moreOpen} onClose={() => setMoreOpen(false)} />
-      <nav className="lg:hidden fixed bottom-0 left-0 right-0 bg-surface/90 backdrop-blur border-t border-hairline flex z-50">
+      <nav className="lg:hidden fixed bottom-0 left-0 right-0 bg-surface/90 backdrop-blur border-t border-hairline flex z-30">
         {NAV_ITEMS.map(({ href, icon: Icon, label }) => {
           const isSelected = activeHref === href || (href !== '/dashboard' && activeHref.startsWith(href))
           return (
