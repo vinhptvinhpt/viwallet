@@ -55,17 +55,30 @@ export default function WalletsSettingsPage() {
       ) : wallets.length === 0 ? (
         <p className="text-slate-400">No wallets yet. Create one to get started.</p>
       ) : (
+        <div className="flex flex-col gap-6">
+        {(['SPENDING', 'SAVINGS'] as const).map(group => {
+          const list = wallets.filter(w => (w.purpose ?? 'SPENDING') === group)
+          if (list.length === 0) return null
+          return (
+        <section key={group}>
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-text-secondary mb-2">
+          {group === 'SAVINGS' ? 'Savings' : 'Spending'}
+        </h2>
         <ul className="flex flex-col gap-3">
-          {wallets.map((wallet) => (
+          {list.map((wallet) => (
             <li
               key={wallet.id}
               className="flex items-center justify-between rounded-lg bg-surface-2 border border-white/10 px-4 py-3"
             >
-              <div className="flex flex-col gap-0.5">
-                <span className="font-medium">{wallet.name}</span>
-                <span className="text-sm text-slate-400">
-                  {formatAmount(wallet.currentBalance, wallet.currency)} · {wallet.currency}
-                </span>
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="w-3 h-8 rounded-full shrink-0" style={{ backgroundColor: wallet.color }} />
+                <div className="flex flex-col gap-0.5 min-w-0">
+                  <span className="font-medium truncate">{wallet.name}</span>
+                  <span className="text-sm text-slate-400">
+                    {formatAmount(wallet.currentBalance, wallet.currency)} · {wallet.currency}
+                    {wallet.excludeFromTotal && ' · not in total'}
+                  </span>
+                </div>
               </div>
               <Button
                 variant="ghost"
@@ -78,6 +91,10 @@ export default function WalletsSettingsPage() {
             </li>
           ))}
         </ul>
+        </section>
+          )
+        })}
+        </div>
       )}
 
       <WalletModal

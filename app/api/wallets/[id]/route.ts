@@ -6,9 +6,13 @@ import { z } from 'zod'
 const updateSchema = z.object({
   name: z.string().min(1).max(50).optional(),
   icon: z.string().optional(),
-  color: z.string().optional(),
+  color: z.string().regex(/^#[0-9A-Fa-f]{6}$/).optional(),
+  type: z.enum(['CASH', 'CARD', 'BANK', 'EWALLET']).optional(),
+  purpose: z.enum(['SPENDING', 'SAVINGS']).optional(),
   archived: z.boolean().optional(),
   excludeFromTotal: z.boolean().optional(),
+  // Desired balance now, in minor units. Applied by shifting initialBalance, so no transaction is created.
+  currentBalance: z.number().int().optional(),
 })
 
 export const dynamic = 'force-dynamic'
@@ -47,9 +51,19 @@ export async function PATCH(
   const parsed = updateSchema.safeParse(body)
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
 
-  const wallet = await prisma.wallet.update({
-    where: { id },
-    data: parsed.data,
+  const { currentBalance, ...fields } = parsed.data
+  const wallet = await prisma.$transaction(async tx => {
+    if (currentBalance !== undefined) {
+      const fresh = await tx.wallet.findUniqueOrThrow({ where: { id } })
+      const delta = currentBalance - fresh.currentBalance
+      if (delta !== 0) {
+        await tx.wallet.update({
+          where: { id },
+          data: { initialBalance: { increment: delta }, currentBalance: { increment: delta } },
+        })
+      }
+    }
+    return tx.wallet.update({ where: { id }, data: fields })
   })
 
   return NextResponse.json(wallet)

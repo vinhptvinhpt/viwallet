@@ -84,9 +84,16 @@ export function DashboardView({
   const [loading] = useState(false) // Render immediately with 0ms skeleton delay!
   const currency = 'VND'
 
-  const netWorth = wallets
-    .filter(w => !w.excludeFromTotal)
-    .reduce((sum: number, w) => sum + w.currentBalance, 0)
+  const counted = wallets.filter(w => !w.excludeFromTotal)
+  const sumOf = (list: Wallet[]) => list.reduce((sum: number, w) => sum + w.currentBalance, 0)
+  const spendingTotal = sumOf(counted.filter(w => w.purpose !== 'SAVINGS'))
+  const savingsTotal = sumOf(counted.filter(w => w.purpose === 'SAVINGS'))
+  const netWorth = spendingTotal + savingsTotal
+  // Spending wallets first, then savings, keeping each group's own order.
+  const orderedWallets = [
+    ...wallets.filter(w => w.purpose !== 'SAVINGS'),
+    ...wallets.filter(w => w.purpose === 'SAVINGS'),
+  ]
 
   // Top budget by spend percentage for the quick-stat card
   const topBudget = budgets.length > 0
@@ -107,7 +114,7 @@ export function DashboardView({
   return (
     <div className="p-5 max-w-3xl mx-auto space-y-5">
       {/* ── Wallets overview ── */}
-      <WalletGrid wallets={wallets} />
+      <WalletGrid wallets={orderedWallets} />
 
       {/* ── Total Balance Header ── */}
       <div className="bg-surface rounded-[var(--radius-lg)] shadow-[var(--shadow-card)] p-5">
@@ -122,6 +129,21 @@ export function DashboardView({
             className="text-[34px] font-extrabold tracking-tight text-text-primary mt-1"
           />
         )}
+
+        <div className="grid grid-cols-2 gap-3 mt-3">
+          <div className="rounded-[var(--radius-md)] bg-surface-2 px-3 py-2">
+            <p className="text-xs text-text-secondary">Spending</p>
+            <p className="text-base font-bold tabular-nums text-text-primary truncate">
+              {formatAmount(spendingTotal, baseCurrency)}
+            </p>
+          </div>
+          <div className="rounded-[var(--radius-md)] bg-surface-2 px-3 py-2">
+            <p className="text-xs text-text-secondary">Savings</p>
+            <p className="text-base font-bold tabular-nums text-text-primary truncate">
+              {formatAmount(savingsTotal, baseCurrency)}
+            </p>
+          </div>
+        </div>
 
         {hasTrend && !loading && (
           <div className="flex items-center gap-2 mt-3">

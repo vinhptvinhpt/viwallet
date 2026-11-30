@@ -10,6 +10,7 @@ const walletSchema = z.object({
   currency: z.string().length(3),
   initialBalance: z.number().int().default(0),
   type: z.enum(['CASH', 'CARD', 'BANK', 'EWALLET']).default('CASH'),
+  purpose: z.enum(['SPENDING', 'SAVINGS']).default('SPENDING'),
   excludeFromTotal: z.boolean().default(false),
 })
 

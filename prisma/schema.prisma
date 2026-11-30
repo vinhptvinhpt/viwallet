@@ -53,6 +53,7 @@ model Wallet {
   initialBalance   Float           @default(0)
   currentBalance   Float           @default(0)
   type             WalletType    @default(CASH)
+  purpose          WalletPurpose @default(SPENDING)
   excludeFromTotal Boolean       @default(false)
   archived         Boolean       @default(false)
   sortOrder        Int           @default(0)
@@ -61,6 +62,11 @@ model Wallet {
   transactions     Transaction[]
   transfersFrom    Transfer[]    @relation("TransfersFrom")
   transfersTo      Transfer[]    @relation("TransfersTo")
+}
+
+enum WalletPurpose {
+  SPENDING
+  SAVINGS
 }
 
 enum WalletType {
