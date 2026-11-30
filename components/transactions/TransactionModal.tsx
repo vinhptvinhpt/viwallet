@@ -42,9 +42,10 @@ function dateToIso(day: string) {
 }
 
 function useIsDesktop() {
-  const [desktop, setDesktop] = useState(false)
+  const query = '(min-width: 640px)'
+  const [desktop, setDesktop] = useState(() => typeof window !== 'undefined' && window.matchMedia(query).matches)
   useEffect(() => {
-    const mq = window.matchMedia('(min-width: 640px)')
+    const mq = window.matchMedia(query)
     const update = () => setDesktop(mq.matches)
     update()
     mq.addEventListener('change', update)
@@ -278,9 +279,9 @@ export function TransactionModal({ open, onClose, onSave, wallets }: Transaction
               aria-labelledby="tx-modal-title"
               tabIndex={-1}
               className="pointer-events-auto w-full sm:max-w-[480px] bg-surface rounded-t-[var(--radius-lg)] sm:rounded-[var(--radius-lg)] shadow-[var(--shadow-elevated)] max-h-[92dvh] overflow-y-auto outline-none"
-              initial={isDesktop ? { opacity: 0, scale: 0.96 } : { y: '100%' }}
-              animate={isDesktop ? { opacity: 1, scale: 1 } : { y: 0 }}
-              exit={isDesktop ? { opacity: 0, scale: 0.96 } : { y: '100%' }}
+              initial={isDesktop ? { opacity: 0, scale: 0.96, y: 0 } : { y: '100%', opacity: 1, scale: 1 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={isDesktop ? { opacity: 0, scale: 0.96, y: 0 } : { y: '100%', opacity: 1, scale: 1 }}
               transition={reducedMotion ? { duration: 0 } : isDesktop ? { duration: 0.15 } : { type: 'spring', stiffness: 380, damping: 34 }}
               drag={reducedMotion || isDesktop ? false : 'y'}
               dragConstraints={{ top: 0, bottom: 0 }}
