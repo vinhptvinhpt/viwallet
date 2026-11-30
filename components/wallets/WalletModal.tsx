@@ -44,7 +44,7 @@ const TYPES: { value: WType; label: string }[] = [
 ]
 
 const segBtn = (active: boolean) =>
-  `flex-1 rounded-[var(--radius-md)] border px-3 py-2 text-sm font-medium transition-colors ${
+  `min-w-0 rounded-[var(--radius-md)] border px-2 py-2 text-sm font-medium transition-colors ${
     active ? 'border-primary bg-primary/10 text-primary' : 'border-hairline text-text-secondary hover:bg-surface-2'
   }`
 
@@ -107,11 +107,11 @@ export function WalletModal({ open, onOpenChange, wallet, onSuccess }: WalletMod
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto overflow-x-hidden sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{wallet ? 'Edit Wallet' : 'Add Wallet'}</DialogTitle>
         </DialogHeader>
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+        <form onSubmit={handleSubmit} className="flex flex-col gap-4 min-w-0">
           {/* Live preview of the dashboard tile */}
           <div
             className="rounded-[var(--radius-md)] px-4 py-3 text-white shadow-[var(--shadow-card)]"
@@ -122,7 +122,7 @@ export function WalletModal({ open, onOpenChange, wallet, onSuccess }: WalletMod
           </div>
 
           <div className="flex gap-3">
-            <div className="flex flex-col gap-1.5 flex-1">
+            <div className="flex flex-col gap-1.5 flex-1 min-w-0">
               <Label htmlFor="wallet-name">Name</Label>
               <Input
                 id="wallet-name"
@@ -133,7 +133,7 @@ export function WalletModal({ open, onOpenChange, wallet, onSuccess }: WalletMod
                 required
               />
             </div>
-            <div className="flex flex-col gap-1.5 w-24">
+            <div className="flex flex-col gap-1.5 w-20 shrink-0">
               <Label htmlFor="wallet-currency">Currency</Label>
               <Input
                 id="wallet-currency"
@@ -150,7 +150,7 @@ export function WalletModal({ open, onOpenChange, wallet, onSuccess }: WalletMod
 
           <div className="flex flex-col gap-1.5">
             <Label>Wallet group</Label>
-            <div className="flex gap-2">
+            <div className="grid grid-cols-2 gap-2">
               {PURPOSES.map(p => (
                 <button key={p.value} type="button" onClick={() => setPurpose(p.value)} className={segBtn(purpose === p.value)}>
                   {p.label}
@@ -162,7 +162,7 @@ export function WalletModal({ open, onOpenChange, wallet, onSuccess }: WalletMod
 
           <div className="flex flex-col gap-1.5">
             <Label>Type</Label>
-            <div className="flex gap-2">
+            <div className="grid grid-cols-4 gap-2">
               {TYPES.map(t => (
                 <button key={t.value} type="button" onClick={() => setType(t.value)} className={segBtn(type === t.value)}>
                   {t.label}
@@ -218,7 +218,7 @@ export function WalletModal({ open, onOpenChange, wallet, onSuccess }: WalletMod
               >
                 {negative ? '−' : '+'}
               </button>
-              <div className="flex-1">
+              <div className="flex-1 min-w-0">
                 <AmountInput value={balance} onChange={setBalance} currency={currency.length === 3 ? currency : 'VND'} label={wallet ? 'Current balance' : 'Starting balance'} />
               </div>
             </div>
