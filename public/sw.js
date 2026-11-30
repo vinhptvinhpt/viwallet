@@ -1,11 +1,16 @@
-const CACHE = 'viwallet-v2'
+const CACHE = 'viwallet-v3'
 const OFFLINE_QUEUE = 'offline-queue'
 
+// Pages are user-specific and change on every write, so only the offline page is precached.
 self.addEventListener('install', e => {
+  e.waitUntil(caches.open(CACHE).then(cache => cache.add('/offline.html')).then(() => self.skipWaiting()))
+})
+
+self.addEventListener('activate', e => {
   e.waitUntil(
-    caches.open(CACHE).then(cache =>
-      cache.addAll(['/', '/dashboard', '/transactions', '/offline.html'])
-    )
+    caches.keys()
+      .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+      .then(() => self.clients.claim())
   )
 })
 
@@ -31,14 +36,46 @@ self.addEventListener('fetch', e => {
     return
   }
 
+  if (e.request.method !== 'GET') return
+  const url = new URL(e.request.url)
+  if (url.origin !== self.location.origin) return
+
+  // Hashed build assets never change: cache-first.
+  if (url.pathname.startsWith('/_next/static/')) {
+    e.respondWith(
+      caches.match(e.request).then(cached => cached || fetch(e.request).then(res => {
+        if (res.ok) {
+          const copy = res.clone()
+          caches.open(CACHE).then(cache => cache.put(e.request, copy))
+        }
+        return res
+      }))
+    )
+    return
+  }
+
+  // API data must always be fresh.
+  if (url.pathname.startsWith('/api/')) return
+
+  // Everything else (pages, RSC payloads, icons): network-first, cache as offline fallback.
   e.respondWith(
-    caches.match(e.request).then(cached => cached || fetch(e.request)).catch(async () => {
-      if (e.request.destination === 'document') {
-        const offlinePage = await caches.match('/offline.html')
-        if (offlinePage) return offlinePage
-      }
-      return new Response('Offline', { status: 503 })
-    })
+    fetch(e.request)
+      .then(res => {
+        if (res.ok && e.request.mode === 'navigate') {
+          const copy = res.clone()
+          caches.open(CACHE).then(cache => cache.put(e.request, copy))
+        }
+        return res
+      })
+      .catch(async () => {
+        const cached = await caches.match(e.request)
+        if (cached) return cached
+        if (e.request.mode === 'navigate') {
+          const offlinePage = await caches.match('/offline.html')
+          if (offlinePage) return offlinePage
+        }
+        return new Response('Offline', { status: 503 })
+      })
   )
 })
 
