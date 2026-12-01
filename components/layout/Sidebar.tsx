@@ -40,7 +40,6 @@ export function Sidebar() {
             <Link
               key={href}
               href={href}
-              prefetch={true}
               onClick={() => setActiveHref(href)}
               className={cn(
                 'relative flex items-center gap-3 px-3 py-2.5 rounded-[var(--radius-md)] text-sm font-medium transition-[color,background-color,transform] duration-150 active:scale-[0.98]',

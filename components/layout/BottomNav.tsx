@@ -77,7 +77,6 @@ function MoreSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
                 <Link
                   key={href}
                   href={href}
-                  prefetch={true}
                   onClick={onClose}
                   className="flex flex-col items-center gap-1.5 py-3 px-2 rounded-[var(--radius-md)] bg-surface-2 hover:bg-primary/10 transition-colors text-text-secondary"
                 >
@@ -131,7 +130,6 @@ export function BottomNav() {
             <Link
               key={href}
               href={href}
-              prefetch={true}
               onClick={() => setActiveHref(href)}
               className={cn(
                 'relative flex-1 flex flex-col items-center gap-1 py-3 text-xs font-medium transition-[color,transform] duration-150 active:scale-95',
