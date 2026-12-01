@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { Home, List, Target, Plane, BarChart2, Settings, MoreHorizontal, Goal, Users } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { motion, AnimatePresence, useReducedMotion } from 'motion/react'
+import { motion, AnimatePresence, useReducedMotion, type Transition } from 'motion/react'
 
 const NAV_ITEMS = [
   { href: '/dashboard', icon: Home, label: 'Home' },
@@ -93,10 +93,26 @@ function MoreSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   )
 }
 
+// Sliding top bar marking the active tab (shared layoutId animates between tabs).
+function NavIndicator({ transition }: { transition: Transition }) {
+  return (
+    <motion.span
+      layoutId="bottomnav-active-indicator"
+      aria-hidden="true"
+      className="absolute top-0 inset-x-0 mx-auto h-[3px] w-8 rounded-b-full bg-primary"
+      transition={transition}
+    />
+  )
+}
+
 export function BottomNav() {
   const pathname = usePathname()
   const [activeHref, setActiveHref] = useState(pathname)
   const [moreOpen, setMoreOpen] = useState(false)
+  const reducedMotion = useReducedMotion()
+  const indicatorTransition = reducedMotion
+    ? { duration: 0 }
+    : { type: 'spring' as const, stiffness: 500, damping: 35 }
 
   useEffect(() => {
     setActiveHref(pathname)
@@ -118,10 +134,11 @@ export function BottomNav() {
               prefetch={true}
               onClick={() => setActiveHref(href)}
               className={cn(
-                'flex-1 flex flex-col items-center gap-1 py-3 text-xs font-medium transition-all duration-150 active:scale-95',
+                'relative flex-1 flex flex-col items-center gap-1 py-3 text-xs font-medium transition-[color,transform] duration-150 active:scale-95',
                 isSelected ? 'text-primary font-semibold' : 'text-text-secondary'
               )}
             >
+              {isSelected && <NavIndicator transition={indicatorTransition} />}
               <Icon size={20} />
               {label}
             </Link>
@@ -130,10 +147,11 @@ export function BottomNav() {
         <button
           onClick={() => setMoreOpen(prev => !prev)}
           className={cn(
-            'flex-1 flex flex-col items-center gap-1 py-3 text-xs font-medium transition-colors',
+            'relative flex-1 flex flex-col items-center gap-1 py-3 text-xs font-medium transition-colors',
             isMoreActive || moreOpen ? 'text-primary font-semibold' : 'text-text-secondary'
           )}
         >
+          {isMoreActive && <NavIndicator transition={indicatorTransition} />}
           <MoreHorizontal size={20} />
           More
         </button>

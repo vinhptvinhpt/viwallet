@@ -1,6 +1,5 @@
 'use client'
 import { useState } from 'react'
-import { motion } from 'motion/react'
 import dynamic from 'next/dynamic'
 import { formatAmount } from '@/lib/currency'
 import AnimatedNumber from '@/components/motion/AnimatedNumber'
@@ -30,13 +29,13 @@ function WalletGrid({ wallets }: { wallets: Wallet[] }) {
   if (wallets.length === 0) return null
   return (
     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-      {wallets.map(w => {
+      {wallets.map((w, i) => {
         const Icon = WALLET_ICONS[w.type] ?? Banknote
         return (
           <div
             key={w.id}
-            className="flex items-center gap-3 rounded-[var(--radius-md)] px-3 py-2.5 shadow-[var(--shadow-card)] min-w-0"
-            style={{ backgroundColor: w.color, color: textOn(w.color) }}
+            className="rise-in flex items-center gap-3 rounded-[var(--radius-md)] px-3 py-2.5 shadow-[var(--shadow-card)] min-w-0"
+            style={{ backgroundColor: w.color, color: textOn(w.color), animationDelay: `${Math.min(i, 3) * 30}ms` }}
           >
             <Icon size={22} className="shrink-0 opacity-90" />
             <div className="min-w-0">
@@ -117,7 +116,7 @@ export function DashboardView({
       <WalletGrid wallets={orderedWallets} />
 
       {/* ── Total Balance Header ── */}
-      <div className="bg-surface rounded-[var(--radius-lg)] shadow-[var(--shadow-card)] p-5">
+      <div className="rise-in bg-surface rounded-[var(--radius-lg)] shadow-[var(--shadow-card)] p-5" style={{ animationDelay: '60ms' }}>
         <p className="text-sm font-medium text-text-secondary">Total Balance</p>
 
         {loading ? (
@@ -164,7 +163,7 @@ export function DashboardView({
       </div>
 
       {/* ── Hero Analytics Card ── */}
-      <div className="bg-hero text-on-hero rounded-[var(--radius-lg)] p-5">
+      <div className="rise-in bg-hero text-on-hero rounded-[var(--radius-lg)] p-5" style={{ animationDelay: '90ms' }}>
         <p className="text-xs font-semibold uppercase tracking-wider text-on-hero/50 mb-4">
           This Month
         </p>
@@ -225,7 +224,7 @@ export function DashboardView({
       </div>
 
       {/* ── Recent Transactions ── */}
-      <div>
+      <div className="rise-in" style={{ animationDelay: '120ms' }}>
         <h2 className="text-sm font-semibold text-text-secondary mb-3 px-1">Recent Transactions</h2>
         <div className="bg-surface rounded-[var(--radius-lg)] shadow-[var(--shadow-card)] overflow-hidden divide-y divide-[var(--color-border-hairline)]">
           {loading ? (
@@ -244,23 +243,12 @@ export function DashboardView({
           ) : transactions.length === 0 ? (
             <p className="text-center text-text-secondary py-8 text-sm">No transactions yet.</p>
           ) : (
-            <motion.ul
-              initial="hidden"
-              animate="visible"
-              variants={{
-                hidden: {},
-                visible: { transition: { staggerChildren: 0.05 } },
-              }}
-            >
+            <ul>
               {transactions.map((tx) => {
                 const isIncome = tx.type === 'INCOME'
                 return (
-                  <motion.li
+                  <li
                     key={tx.id}
-                    variants={{
-                      hidden: { opacity: 0, y: 8 },
-                      visible: { opacity: 1, y: 0, transition: { duration: 0.25, ease: 'easeOut' } },
-                    }}
                     className="flex items-center justify-between py-3 px-4"
                   >
                     <div className="flex items-center gap-3">
@@ -277,10 +265,10 @@ export function DashboardView({
                     >
                       {isIncome ? '+' : '-'}{formatAmount(tx.amount, tx.currency)}
                     </p>
-                  </motion.li>
+                  </li>
                 )
               })}
-            </motion.ul>
+            </ul>
           )}
         </div>
       </div>

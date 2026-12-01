@@ -3,7 +3,9 @@ import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { Home, List, Target, Plane, BarChart2, Settings, Goal, Users } from 'lucide-react'
+import { motion } from 'motion/react'
 import { cn } from '@/lib/utils'
+import { useAppReducedMotion } from '@/components/motion/useReducedMotion'
 import ThemeToggle from '@/components/theme/ThemeToggle'
 
 const NAV_ITEMS = [
@@ -20,6 +22,7 @@ const NAV_ITEMS = [
 export function Sidebar() {
   const pathname = usePathname()
   const [activeHref, setActiveHref] = useState(pathname)
+  const reducedMotion = useAppReducedMotion()
 
   useEffect(() => {
     setActiveHref(pathname)
@@ -40,14 +43,22 @@ export function Sidebar() {
               prefetch={true}
               onClick={() => setActiveHref(href)}
               className={cn(
-                'flex items-center gap-3 px-3 py-2.5 rounded-[var(--radius-md)] text-sm font-medium transition-all duration-150 active:scale-[0.98]',
+                'relative flex items-center gap-3 px-3 py-2.5 rounded-[var(--radius-md)] text-sm font-medium transition-[color,background-color,transform] duration-150 active:scale-[0.98]',
                 isSelected
-                  ? 'bg-primary text-white font-semibold shadow-sm'
+                  ? 'text-white font-semibold'
                   : 'text-text-secondary hover:bg-surface-2 hover:text-text-primary'
               )}
             >
-              <Icon size={18} />
-              {label}
+              {isSelected && (
+                <motion.span
+                  layoutId="sidebar-active-pill"
+                  aria-hidden="true"
+                  className="absolute inset-0 rounded-[var(--radius-md)] bg-primary shadow-sm"
+                  transition={reducedMotion ? { duration: 0 } : { type: 'spring', stiffness: 500, damping: 35 }}
+                />
+              )}
+              <Icon size={18} className="relative" />
+              <span className="relative">{label}</span>
             </Link>
           )
         })}

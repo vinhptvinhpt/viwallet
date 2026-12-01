@@ -1,46 +1,93 @@
 import { NextResponse } from 'next/server'
 import { getUser } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
-import { startOfMonth, endOfMonth, format } from 'date-fns'
+import { buildReport, previousRange, type Effect } from '@/lib/report'
+
+const parseDate = (s: string | null) => {
+  if (!s) return null
+  const d = new Date(s)
+  return Number.isNaN(d.getTime()) ? null : d
+}
 
 export async function GET(request: Request) {
   const user = await getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const { searchParams } = new URL(request.url)
-  const from = searchParams.get('from') ? new Date(searchParams.get('from')!) : startOfMonth(new Date())
-  const to = searchParams.get('to') ? new Date(searchParams.get('to')!) : endOfMonth(new Date())
+  const from = parseDate(searchParams.get('from'))
+  const to = parseDate(searchParams.get('to'))
+  if (!from || !to) return NextResponse.json({ error: 'from and to must be valid ISO dates' }, { status: 400 })
+  if (from > to) return NextResponse.json({ error: 'from must not be after to' }, { status: 400 })
 
-  const transactions = await prisma.transaction.findMany({
-    where: { userId: user.id, date: { gte: from, lte: to } },
-    include: { category: { select: { name: true, icon: true, color: true } } },
-  })
+  const tzRaw = Number(searchParams.get('tz') ?? 0)
+  const tz = Number.isFinite(tzRaw) ? Math.max(-840, Math.min(840, Math.round(tzRaw))) : 0
 
-  const totalIncome = transactions.filter(t => t.type === 'INCOME').reduce((s: number, t) => s + t.convertedAmount, 0)
-  const totalExpense = transactions.filter(t => t.type === 'EXPENSE').reduce((s: number, t) => s + t.convertedAmount, 0)
+  const requested = (searchParams.get('walletIds') ?? '').split(',').map(s => s.trim()).filter(Boolean)
+  const walletIds = requested.length ? requested : null
 
-  // By category
-  const catMap = new Map<string, { name: string; icon: string; color: string; amount: number }>()
-  for (const tx of transactions.filter(t => t.type === 'EXPENSE')) {
-    const key = tx.categoryId
-    const existing = catMap.get(key)
-    if (existing) existing.amount += tx.convertedAmount
-    else catMap.set(key, { ...tx.category, amount: tx.convertedAmount })
+  // Every query is scoped by userId, so foreign wallet ids simply match nothing.
+  const walletFilter = walletIds ? { walletId: { in: walletIds } } : {}
+  // Wallets the balance trend covers.
+  const scopeWhere = walletIds
+    ? { userId: user.id, id: { in: walletIds } }
+    : { userId: user.id, archived: false, excludeFromTotal: false }
+  // The client may name the comparison period (e.g. the previous calendar month); otherwise use the same length just before.
+  const pf = parseDate(searchParams.get('prevFrom'))
+  const pt = parseDate(searchParams.get('prevTo'))
+  const prev = pf && pt && pf <= pt ? { from: pf, to: pt } : previousRange(from, to)
+
+  const [txs, prevTxs, wallets, txEffects, transfers] = await Promise.all([
+    prisma.transaction.findMany({
+      where: { userId: user.id, type: { in: ['INCOME', 'EXPENSE'] }, date: { gte: from, lte: to }, ...walletFilter },
+      select: {
+        id: true, type: true, convertedAmount: true, date: true, note: true, walletId: true,
+        category: {
+          select: {
+            id: true, name: true, icon: true, color: true,
+            parentCategory: { select: { id: true, name: true, icon: true, color: true } },
+          },
+        },
+      },
+    }),
+    prisma.transaction.findMany({
+      where: { userId: user.id, type: { in: ['INCOME', 'EXPENSE'] }, date: { gte: prev.from, lte: prev.to }, ...walletFilter },
+      select: { type: true, convertedAmount: true, category: { select: { id: true, parentCategoryId: true } } },
+    }),
+    prisma.wallet.findMany({
+      where: { userId: user.id },
+      select: { id: true, name: true, color: true, currentBalance: true, archived: true, excludeFromTotal: true },
+    }),
+    prisma.transaction.findMany({
+      where: { userId: user.id, date: { gt: from }, wallet: scopeWhere },
+      select: { type: true, amount: true, date: true },
+    }),
+    prisma.transfer.findMany({
+      where: { userId: user.id, date: { gt: from }, OR: [{ fromWallet: scopeWhere }, { toWallet: scopeWhere }] },
+      select: { fromWalletId: true, toWalletId: true, amount: true, toAmount: true, date: true },
+    }),
+  ])
+
+  const owned = new Set(wallets.map(w => w.id))
+  const scope = new Set(
+    walletIds
+      ? walletIds.filter(id => owned.has(id))
+      : wallets.filter(w => !w.archived && !w.excludeFromTotal).map(w => w.id),
+  )
+  const balanceNow = wallets.reduce((s, w) => (scope.has(w.id) ? s + w.currentBalance : s), 0)
+
+  // Mirrors app/api/transactions (income adds, anything else subtracts) and lib/transfers.
+  const effects: Effect[] = txEffects.map(t => ({ date: t.date, delta: t.type === 'INCOME' ? t.amount : -t.amount }))
+  for (const t of transfers) {
+    if (scope.has(t.fromWalletId)) effects.push({ date: t.date, delta: -t.amount })
+    if (scope.has(t.toWalletId)) effects.push({ date: t.date, delta: t.toAmount })
   }
-  const byCategory = [...catMap.values()].sort((a, b) => b.amount - a.amount).slice(0, 6)
 
-  // By day
-  const dayMap = new Map<string, { income: number; expense: number }>()
-  for (const tx of transactions) {
-    const day = format(tx.date, 'yyyy-MM-dd')
-    const existing = dayMap.get(day) ?? { income: 0, expense: 0 }
-    if (tx.type === 'INCOME') existing.income += tx.convertedAmount
-    if (tx.type === 'EXPENSE') existing.expense += tx.convertedAmount
-    dayMap.set(day, existing)
-  }
-  const byDay = [...dayMap.entries()]
-    .map(([date, v]) => ({ date, ...v }))
-    .sort((a, b) => a.date.localeCompare(b.date))
-
-  return NextResponse.json({ totalIncome, totalExpense, byCategory, byDay })
+  return NextResponse.json(
+    buildReport({
+      from, to, tz, now: new Date(),
+      txs, prevTxs,
+      wallets: wallets.map(w => ({ id: w.id, name: w.name, color: w.color })),
+      balanceNow, effects,
+    }),
+  )
 }
