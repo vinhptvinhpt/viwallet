@@ -2,7 +2,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { motion, AnimatePresence, useDragControls } from 'motion/react'
 import { format } from 'date-fns'
-import { X, Paperclip, ArrowLeftRight } from 'lucide-react'
+import { X, Paperclip, ArrowLeftRight, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { AmountInput } from '@/components/shared/AmountInput'
@@ -21,6 +21,9 @@ interface TransactionModalProps {
   onClose: () => void
   onSave: (tx: TransactionWithRelations) => void
   wallets: Wallet[]
+  /** When set, the modal edits this transaction instead of creating one. */
+  transaction?: TransactionWithRelations | null
+  onDelete?: (id: string) => void
 }
 
 type Mode = 'EXPENSE' | 'INCOME' | 'TRANSFER'
@@ -30,6 +33,7 @@ const MODE_OPTIONS = [
   { label: 'Income', value: 'INCOME' },
   { label: 'Transfer', value: 'TRANSFER' },
 ]
+const EDIT_MODE_OPTIONS = MODE_OPTIONS.slice(0, 2)
 
 const fieldClass =
   'w-full bg-surface-2 border border-hairline rounded-[var(--radius-md)] px-3 py-2 text-sm text-text-primary outline-none focus:border-primary'
@@ -54,15 +58,21 @@ function useIsDesktop() {
   return desktop
 }
 
-export function TransactionModal({ open, onClose, onSave, wallets }: TransactionModalProps) {
-  const [mode, setMode] = useState<Mode>('EXPENSE')
-  const [amount, setAmount] = useState(0)
-  const [walletId, setWalletId] = useState(wallets[0]?.id ?? '')
-  const [categoryId, setCategoryId] = useState('')
-  const [labels, setLabels] = useState<LabelRef[]>([])
-  const [note, setNote] = useState('')
-  const [date, setDate] = useState(today)
-  const [exchangeRate, setExchangeRate] = useState<number | null>(null)
+export function TransactionModal({ open, onClose, onSave, wallets, transaction, onDelete }: TransactionModalProps) {
+  const editing = !!transaction
+  const originalDay = transaction ? format(new Date(transaction.date), 'yyyy-MM-dd') : ''
+  const [mode, setMode] = useState<Mode>(transaction?.type === 'INCOME' ? 'INCOME' : 'EXPENSE')
+  const [amount, setAmount] = useState(transaction ? Math.round(transaction.amount) : 0)
+  const [walletId, setWalletId] = useState(transaction?.wallet.id ?? wallets[0]?.id ?? '')
+  const [categoryId, setCategoryId] = useState(transaction?.category.id ?? '')
+  const [labels, setLabels] = useState<LabelRef[]>(transaction?.labels ?? [])
+  const [note, setNote] = useState(transaction?.note ?? '')
+  const [date, setDate] = useState(() => originalDay || today())
+  const [exchangeRate, setExchangeRate] = useState<number | null>(
+    transaction?.exchangeRate != null ? Number(transaction.exchangeRate) : null
+  )
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -83,8 +93,11 @@ export function TransactionModal({ open, onClose, onSave, wallets }: Transaction
 
   useEffect(() => () => { if (closeTimerRef.current) clearTimeout(closeTimerRef.current) }, [])
 
+  // Categories are per type, so switching type clears the choice (but not on first render, which would wipe an edit).
+  const modeRef = useRef(mode)
   useEffect(() => {
-    setAmount(0)
+    if (modeRef.current === mode) return
+    modeRef.current = mode
     setExchangeRate(null)
     setCategoryId('')
     setError(null)
@@ -179,9 +192,10 @@ export function TransactionModal({ open, onClose, onSave, wallets }: Transaction
     haptic()
     setSaved(true)
     if (addAnother) {
+      // Keep type, category, wallet and date for quick batch entry; clear the per-entry fields.
       setAmount(0)
-      setCategoryId('')
       setNote('')
+      setLabels([])
       setReceiptFiles([])
       if (fileRef.current) fileRef.current.value = ''
       setEntryKey(k => k + 1)
@@ -213,17 +227,33 @@ export function TransactionModal({ open, onClose, onSave, wallets }: Transaction
       }
 
       const convertedAmount = exchangeRate ? Math.round(amount * exchangeRate) : amount
-      const res = await fetch('/api/transactions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          walletId, categoryId, type: mode, amount, currency,
-          exchangeRate, convertedAmount,
-          date: dateToIso(date),
-          note: note || null, photos: [], withPeople: [],
-          labelIds: labels.map(l => l.id),
-        }),
-      })
+      const common = {
+        walletId, categoryId, amount, currency,
+        exchangeRate, convertedAmount,
+        note: note || null,
+        labelIds: labels.map(l => l.id),
+      }
+      const res = editing
+        ? await fetch(`/api/transactions/${transaction!.id}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              ...common,
+              // Debt/transfer-linked rows keep their own type.
+              ...(transaction!.type === 'EXPENSE' || transaction!.type === 'INCOME' ? { type: mode } : {}),
+              // An unchanged day keeps the original time so ordering within the day is preserved.
+              ...(date !== originalDay ? { date: dateToIso(date) } : {}),
+            }),
+          })
+        : await fetch('/api/transactions', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              ...common, type: mode,
+              date: dateToIso(date),
+              photos: [], withPeople: [],
+            }),
+          })
       if (!res.ok) { setError('Could not save transaction'); return }
       let tx: TransactionWithRelations = await res.json()
 
@@ -235,7 +265,7 @@ export function TransactionModal({ open, onClose, onSave, wallets }: Transaction
             const patchRes = await fetch(`/api/transactions/${tx.id}`, {
               method: 'PATCH',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ photos: paths }),
+              body: JSON.stringify({ photos: [...(tx.photos ?? []), ...paths] }),
             })
             if (patchRes.ok) tx = await patchRes.json()
           }
@@ -247,6 +277,22 @@ export function TransactionModal({ open, onClose, onSave, wallets }: Transaction
       finish(addAnother)
     } finally {
       setSaving(false)
+    }
+  }
+
+  async function handleDelete() {
+    if (!transaction) return
+    if (!confirmDelete) { setConfirmDelete(true); return }
+    setDeleting(true)
+    setError(null)
+    try {
+      const res = await fetch(`/api/transactions/${transaction.id}`, { method: 'DELETE' })
+      if (!res.ok) { setError('Could not delete transaction'); return }
+      haptic()
+      onDelete?.(transaction.id)
+      onClose()
+    } finally {
+      setDeleting(false)
     }
   }
 
@@ -304,7 +350,9 @@ export function TransactionModal({ open, onClose, onSave, wallets }: Transaction
                 className="p-4 space-y-3"
               >
                 <div className="flex items-center justify-between">
-                  <h2 id="tx-modal-title" className="text-base font-semibold text-text-primary">Add transaction</h2>
+                  <h2 id="tx-modal-title" className="text-base font-semibold text-text-primary">
+                    {editing ? 'Edit transaction' : 'Add transaction'}
+                  </h2>
                   <div className="flex items-center gap-2">
                     {saved && <SuccessCheck show={saved} />}
                     <button
@@ -318,11 +366,13 @@ export function TransactionModal({ open, onClose, onSave, wallets }: Transaction
                   </div>
                 </div>
 
-                <PillToggle options={MODE_OPTIONS} value={mode} onChange={v => setMode(v as Mode)} />
+                {(!editing || transaction!.type === 'EXPENSE' || transaction!.type === 'INCOME') && (
+                  <PillToggle options={editing ? EDIT_MODE_OPTIONS : MODE_OPTIONS} value={mode} onChange={v => setMode(v as Mode)} />
+                )}
 
                 <AmountInput
                   key={`${mode}-${entryKey}`}
-                  autoFocus
+                  autoFocus={!editing}
                   value={amount}
                   onChange={setAmount}
                   currency={mode === 'TRANSFER' ? fromWallet?.currency ?? 'VND' : currency}
@@ -411,9 +461,23 @@ export function TransactionModal({ open, onClose, onSave, wallets }: Transaction
                 {error && <p className="text-xs text-danger">{error}</p>}
 
                 <div className="flex gap-2 pt-1 pb-[env(safe-area-inset-bottom)]">
-                  <Button type="button" variant="outline" disabled={!canSave} onClick={() => save(true)} className="flex-1">
-                    Save & new
-                  </Button>
+                  {editing ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={deleting || saving}
+                      onClick={handleDelete}
+                      onBlur={() => setConfirmDelete(false)}
+                      className={`flex-1 ${confirmDelete ? 'border-danger bg-danger text-white hover:bg-danger/90' : 'text-danger'}`}
+                    >
+                      <Trash2 size={15} className="mr-1" />
+                      {deleting ? 'Deleting…' : confirmDelete ? 'Confirm delete' : 'Delete'}
+                    </Button>
+                  ) : (
+                    <Button type="button" variant="outline" disabled={!canSave} onClick={() => save(true)} className="flex-1">
+                      Save & new
+                    </Button>
+                  )}
                   <Button type="submit" disabled={!canSave} className="flex-[2]">
                     {saving ? 'Saving…' : mode === 'TRANSFER' ? 'Transfer' : 'Save'}
                   </Button>

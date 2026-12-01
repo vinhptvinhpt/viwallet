@@ -1,76 +1,23 @@
 'use client'
-import { useEffect, useState, useMemo, useRef } from 'react'
-import { Plus, X, Wallet as WalletIcon } from 'lucide-react'
-import { format, getDay } from 'date-fns'
-import { motion } from 'motion/react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ChevronLeft, ChevronRight, Plus, Search, SlidersHorizontal, X, Wallet as WalletIcon } from 'lucide-react'
+import { format } from 'date-fns'
+import { motion, AnimatePresence } from 'motion/react'
 import { TransactionRow } from '@/components/transactions/TransactionRow'
 import { TransactionModal } from '@/components/transactions/TransactionModal'
-import { FilterSheet } from '@/components/transactions/FilterSheet'
-import PillToggle from '@/components/ui/PillToggle'
-import { Input } from '@/components/ui/input'
+import { FilterPanel } from '@/components/transactions/FilterPanel'
 import Skeleton from '@/components/ui/Skeleton'
 import EmptyState from '@/components/shared/EmptyState'
 import { formatAmount } from '@/lib/currency'
-import type { TransactionWithRelations, Wallet } from '@/types'
+import {
+  EMPTY_FILTERS, countActiveFilters, filtersToParams, periodLabel, shiftMonth, type TxFilters,
+} from '@/lib/txn-query'
+import type { CategoryWithUsage, LabelRef, TransactionWithRelations, Wallet } from '@/types'
 
-const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+const PAGE = 50
+const BASE_CURRENCY = 'VND'
 
-function WeeklyBarsCard({ transactions }: { transactions: TransactionWithRelations[] }) {
-  const dayIndex = (d: Date) => {
-    const raw = getDay(d)
-    return raw === 0 ? 6 : raw - 1
-  }
-
-  const totals = useMemo(() => {
-    const sums = Array(7).fill(0)
-    for (const tx of transactions) {
-      if (tx.type === 'EXPENSE') {
-        sums[dayIndex(new Date(tx.date))] += tx.amount
-      }
-    }
-    return sums
-  }, [transactions])
-
-  const max = Math.max(...totals, 1)
-  const peakIdx = totals.indexOf(max)
-  const currency = transactions.find(t => t.type === 'EXPENSE')?.currency ?? 'VND'
-
-  return (
-    <div className="bg-surface rounded-[var(--radius-lg)] shadow-[var(--shadow-card)] p-4 mx-4 mb-4">
-      <p className="text-xs font-semibold text-text-secondary uppercase tracking-wider mb-3">
-        Spending this week
-      </p>
-      <div className="flex items-end gap-1 h-16">
-        {totals.map((val, i) => {
-          const height = max === 0 ? 0 : Math.max(4, Math.round((val / max) * 56))
-          const isPeak = i === peakIdx && val > 0
-          return (
-            <div key={i} className="flex-1 flex flex-col items-center gap-1">
-              <div
-                className={`w-full rounded-sm transition-all duration-500 ${
-                  isPeak ? 'bg-primary' : 'bg-primary-soft'
-                }`}
-                style={{ height }}
-              />
-              <span
-                className={`text-[9px] font-medium ${
-                  isPeak ? 'text-primary' : 'text-text-secondary'
-                }`}
-              >
-                {WEEKDAYS[i]}
-              </span>
-            </div>
-          )
-        })}
-      </div>
-      {max > 1 && (
-        <p className="text-xs text-text-secondary mt-2 text-right">
-          Peak: {WEEKDAYS[peakIdx]} · {formatAmount(max, currency)}
-        </p>
-      )}
-    </div>
-  )
-}
+interface Stats { count: number; income: number; expense: number }
 
 function TransactionSkeleton() {
   return (
@@ -85,12 +32,6 @@ function TransactionSkeleton() {
   )
 }
 
-const FILTER_OPTIONS = [
-  { label: 'All', value: 'ALL' },
-  { label: 'Income', value: 'INCOME' },
-  { label: 'Expense', value: 'EXPENSE' },
-]
-
 export interface TransactionsViewProps {
   initialTransactions: TransactionWithRelations[]
   initialWallets: Wallet[]
@@ -99,184 +40,248 @@ export interface TransactionsViewProps {
 export function TransactionsView({ initialTransactions, initialWallets }: TransactionsViewProps) {
   const [transactions, setTransactions] = useState<TransactionWithRelations[]>(initialTransactions)
   const [wallets, setWallets] = useState<Wallet[]>(initialWallets)
-  const [showModal, setShowModal] = useState(false)
-  const [loading, setLoading] = useState(false) // Render immediately with 0ms skeleton delay!
-  const [typeFilter, setTypeFilter] = useState('ALL')
-  const [filterSheetOpen, setFilterSheetOpen] = useState(false)
-  const [activeFilters, setActiveFilters] = useState<Record<string, string>>({})
-  const isFirstRender = useRef(true)
+  const [categories, setCategories] = useState<CategoryWithUsage[]>([])
+  const [labels, setLabels] = useState<LabelRef[]>([])
+  const [filters, setFilters] = useState<TxFilters>(EMPTY_FILTERS)
+  const [stats, setStats] = useState<Stats | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [hasMore, setHasMore] = useState(initialTransactions.length >= PAGE)
+  const [sheetOpen, setSheetOpen] = useState(false)
+  const [modal, setModal] = useState<{ tx: TransactionWithRelations | null } | null>(null)
 
-  useEffect(() => {
-    // Avoid re-fetching on the first render since initial data was pre-rendered on the server
-    if (isFirstRender.current) {
-      isFirstRender.current = false
-      // The router may serve this page from its cache, so wallets created elsewhere can be missing.
-      refreshWallets()
-      return
-    }
+  const params = useMemo(() => new URLSearchParams(filtersToParams(filters)).toString(), [filters])
+  const firstLoad = useRef(true)
 
-    setLoading(true)
-    const params = new URLSearchParams(activeFilters)
-    Promise.all([
-      fetch(`/api/transactions?${params}`).then(r => r.json()),
-      fetch('/api/wallets').then(r => r.json()),
-    ])
-      .then(([txs, ws]) => {
-        setTransactions(Array.isArray(txs) ? txs : [])
-        setWallets(Array.isArray(ws) ? ws : [])
-        setLoading(false)
-      })
-      .catch(() => {
-        setLoading(false)
-      })
-  }, [activeFilters])
-
-  async function refreshWallets(): Promise<Wallet[]> {
+  const refreshWallets = useCallback(async () => {
     try {
       const ws = await fetch('/api/wallets').then(r => r.json())
-      if (Array.isArray(ws)) {
-        setWallets(ws)
-        return ws
-      }
+      if (Array.isArray(ws)) { setWallets(ws); return ws as Wallet[] }
     } catch {}
-    return wallets
+    return null
+  }, [])
+
+  useEffect(() => {
+    // The router may serve this page from its cache, so wallets created elsewhere can be missing.
+    refreshWallets()
+    fetch('/api/categories').then(r => r.json()).then(d => { if (Array.isArray(d)) setCategories(d) }).catch(() => {})
+    fetch('/api/labels').then(r => r.json()).then(d => { if (Array.isArray(d)) setLabels(d) }).catch(() => {})
+  }, [refreshWallets])
+
+  // Filters apply as soon as they change; a short debounce keeps typing from firing a request per key.
+  useEffect(() => {
+    const ctrl = new AbortController()
+    const skipList = firstLoad.current && params === ''
+    firstLoad.current = false
+    const t = setTimeout(async () => {
+      if (!skipList) setLoading(true)
+      try {
+        const [list, s] = await Promise.all([
+          skipList ? null : fetch(`/api/transactions?${params}${params ? '&' : ''}limit=${PAGE}`, { signal: ctrl.signal }).then(r => r.json()),
+          fetch(`/api/transactions/stats?${params}`, { signal: ctrl.signal }).then(r => r.json()),
+        ])
+        if (Array.isArray(list)) { setTransactions(list); setHasMore(list.length >= PAGE) }
+        if (s && typeof s.count === 'number') setStats(s)
+      } catch {
+        // aborted or offline: keep what is on screen
+      } finally {
+        if (!ctrl.signal.aborted) setLoading(false)
+      }
+    }, 250)
+    return () => { clearTimeout(t); ctrl.abort() }
+  }, [params])
+
+  async function loadMore() {
+    setLoadingMore(true)
+    try {
+      const more = await fetch(`/api/transactions?${params}${params ? '&' : ''}limit=${PAGE}&offset=${transactions.length}`).then(r => r.json())
+      if (Array.isArray(more)) {
+        setTransactions(prev => [...prev, ...more.filter((m: TransactionWithRelations) => !prev.some(p => p.id === m.id))])
+        setHasMore(more.length >= PAGE)
+      }
+    } finally {
+      setLoadingMore(false)
+    }
   }
 
   async function openAdd() {
     if (wallets.length === 0) await refreshWallets()
-    setShowModal(true)
+    setModal({ tx: null })
   }
 
   function handleSave(tx: TransactionWithRelations) {
-    setTransactions(prev => [tx, ...prev])
+    setTransactions(prev =>
+      prev.some(p => p.id === tx.id) ? prev.map(p => (p.id === tx.id ? tx : p)) : [tx, ...prev]
+    )
+    refreshAfterWrite()
   }
 
-  // Filter by type
-  const filtered = useMemo(() =>
-    typeFilter === 'ALL'
-      ? transactions
-      : transactions.filter(tx => tx.type === typeFilter),
-    [transactions, typeFilter]
-  )
+  function handleDelete(id: string) {
+    setTransactions(prev => prev.filter(p => p.id !== id))
+    refreshAfterWrite()
+  }
 
-  // Group by date
-  const grouped = useMemo(() =>
-    filtered.reduce<Record<string, TransactionWithRelations[]>>((acc, tx) => {
+  function refreshAfterWrite() {
+    refreshWallets()
+    fetch(`/api/transactions/stats?${params}`).then(r => r.json()).then(s => { if (typeof s?.count === 'number') setStats(s) }).catch(() => {})
+  }
+
+  const grouped = useMemo(() => {
+    const days: { day: string; txs: TransactionWithRelations[]; net: number }[] = []
+    for (const tx of transactions) {
       const day = format(new Date(tx.date), 'yyyy-MM-dd')
-      acc[day] = acc[day] ? [...acc[day], tx] : [tx]
-      return acc
-    }, {}),
-    [filtered]
+      let g = days[days.length - 1]
+      if (!g || g.day !== day) { g = { day, txs: [], net: 0 }; days.push(g) }
+      g.txs.push(tx)
+      g.net += tx.type === 'INCOME' ? tx.convertedAmount : -tx.convertedAmount
+    }
+    return days
+  }, [transactions])
+
+  const activeCount = countActiveFilters(filters)
+  const hasAnyFilter = activeCount > 0 || filters.q.trim() !== ''
+  const step = (delta: number) => setFilters(f => ({ ...f, ...shiftMonth(f.from, f.to, delta) }))
+
+  // Removable chips summarising the active filters (shown where the panel is hidden).
+  const chips: { key: string; label: string; clear: () => void }[] = []
+  if (filters.type) chips.push({ key: 'type', label: filters.type === 'INCOME' ? 'Income' : 'Expense', clear: () => setFilters(f => ({ ...f, type: '' })) })
+  for (const id of filters.walletIds) {
+    chips.push({ key: `w${id}`, label: wallets.find(w => w.id === id)?.name ?? 'Wallet', clear: () => setFilters(f => ({ ...f, walletIds: f.walletIds.filter(x => x !== id) })) })
+  }
+  if (filters.categoryIds.length) {
+    const one = filters.categoryIds.length === 1 ? categories.find(c => c.id === filters.categoryIds[0])?.name : null
+    chips.push({ key: 'cat', label: one ?? `${filters.categoryIds.length} categories`, clear: () => setFilters(f => ({ ...f, categoryIds: [] })) })
+  }
+  for (const id of filters.labelIds) {
+    chips.push({ key: `l${id}`, label: `#${labels.find(l => l.id === id)?.name ?? 'label'}`, clear: () => setFilters(f => ({ ...f, labelIds: f.labelIds.filter(x => x !== id) })) })
+  }
+  if (filters.minAmount || filters.maxAmount) {
+    chips.push({ key: 'amt', label: `${filters.minAmount || '0'} – ${filters.maxAmount || '∞'}`, clear: () => setFilters(f => ({ ...f, minAmount: '', maxAmount: '' })) })
+  }
+
+  const panel = (
+    <FilterPanel filters={filters} onChange={setFilters} wallets={wallets} categories={categories} labels={labels} />
   )
-
-  function handleRemoveFilter(key: string) {
-    setActiveFilters(prev => {
-      const next = { ...prev }
-      delete next[key]
-      return next
-    })
-  }
-
-  function handleApplyFilters(params: Record<string, string>) {
-    setActiveFilters(params)
-  }
-
-  const filterChips = Object.entries(activeFilters).filter(([k]) => k !== 'limit' && k !== 'offset')
 
   return (
-    <div className="max-w-2xl mx-auto pb-32">
-      {/* ── Header ── */}
-      <div className="p-6 pb-4">
+    <div className="max-w-6xl mx-auto px-4 lg:px-6 pt-6 pb-32 lg:grid lg:grid-cols-[280px_minmax(0,1fr)] lg:gap-6">
+      {/* ── Filters, always visible on desktop ── */}
+      <aside className="hidden lg:block sticky top-6 self-start max-h-[calc(100dvh-3rem)] overflow-y-auto bg-surface rounded-[var(--radius-lg)] shadow-[var(--shadow-card)] p-4">
+        {panel}
+      </aside>
+
+      <div className="min-w-0">
         <h1 className="text-2xl font-bold text-text-primary mb-4">Transactions</h1>
 
-        {/* Search input and filters button */}
-        <div className="flex gap-2 mb-4">
-          <Input
-            placeholder="Search transactions..."
-            value={activeFilters.q || ''}
-            onChange={e => setActiveFilters(prev => ({ ...prev, q: e.target.value }))}
-            className="bg-surface-2 border-hairline flex-1"
-          />
+        <div className="flex gap-2 mb-3">
+          <div className="relative flex-1">
+            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-text-secondary" />
+            <input
+              placeholder="Search notes or categories…"
+              value={filters.q}
+              onChange={e => setFilters(f => ({ ...f, q: e.target.value }))}
+              className="w-full bg-surface-2 border border-hairline rounded-full pl-9 pr-8 py-2 text-sm text-text-primary outline-none focus:border-primary placeholder:text-text-secondary/70"
+            />
+            {filters.q && (
+              <button type="button" aria-label="Clear search" onClick={() => setFilters(f => ({ ...f, q: '' }))}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-text-secondary hover:text-text-primary">
+                <X size={14} />
+              </button>
+            )}
+          </div>
           <button
-            onClick={() => setFilterSheetOpen(true)}
-            className="px-4 py-2 bg-surface-2 border border-hairline rounded-[var(--radius-md)] text-sm font-medium text-text-primary hover:bg-surface-2/80 transition-colors"
+            type="button"
+            onClick={() => setSheetOpen(true)}
+            className="lg:hidden relative flex items-center gap-1.5 px-3 bg-surface-2 border border-hairline rounded-full text-sm font-medium text-text-primary"
           >
+            <SlidersHorizontal size={15} />
             Filters
+            {activeCount > 0 && (
+              <span className="min-w-5 h-5 px-1 rounded-full bg-primary text-white text-[11px] leading-5 text-center">{activeCount}</span>
+            )}
           </button>
         </div>
 
-        {/* Active filters chips */}
-        {filterChips.length > 0 && (
-          <div className="flex flex-wrap gap-2 mb-4">
-            {filterChips.map(([key, value]) => (
-              <div
-                key={key}
-                className="flex items-center gap-2 px-2.5 py-1.5 bg-primary/10 text-primary text-xs font-medium rounded-full"
-              >
-                <span>
-                  {key === 'categoryIds' ? `Categories (${value.split(',').length})`
-                    : key === 'labelIds' ? `Labels (${value.split(',').length})`
-                    : key === 'walletId' ? `Wallet: ${wallets.find(w => w.id === value)?.name ?? '…'}`
-                    : `${key}: ${value}`}
-                </span>
-                <button
-                  onClick={() => handleRemoveFilter(key)}
-                  className="hover:text-primary/70"
-                  aria-label={`Remove ${key} filter`}
-                >
-                  <X size={14} />
+        {/* ── Period + summary ── */}
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div className="flex items-center gap-1 bg-surface rounded-full border border-hairline p-0.5">
+            <button type="button" aria-label="Previous month" onClick={() => step(-1)}
+              className="p-1.5 rounded-full text-text-secondary hover:text-text-primary hover:bg-surface-2">
+              <ChevronLeft size={16} />
+            </button>
+            <span className="min-w-[8.5rem] text-center text-sm font-semibold text-text-primary">
+              {periodLabel(filters.from, filters.to)}
+            </span>
+            <button type="button" aria-label="Next month" onClick={() => step(1)}
+              className="p-1.5 rounded-full text-text-secondary hover:text-text-primary hover:bg-surface-2">
+              <ChevronRight size={16} />
+            </button>
+          </div>
+          {stats && (
+            <div className="flex items-center gap-3 text-xs tabular-nums">
+              <span className="text-text-secondary">{stats.count.toLocaleString('en-US')} records</span>
+              <span className="text-success font-semibold">+{formatAmount(stats.income, BASE_CURRENCY)}</span>
+              <span className="text-danger font-semibold">-{formatAmount(stats.expense, BASE_CURRENCY)}</span>
+            </div>
+          )}
+        </div>
+
+        {chips.length > 0 && (
+          <div className="lg:hidden flex flex-wrap gap-1.5 mb-3">
+            {chips.map(c => (
+              <span key={c.key} className="flex items-center gap-1 pl-2.5 pr-1.5 py-1 bg-primary/10 text-primary text-xs font-medium rounded-full">
+                {c.label}
+                <button type="button" onClick={c.clear} aria-label={`Remove ${c.label}`} className="hover:text-primary/70">
+                  <X size={13} />
                 </button>
-              </div>
+              </span>
             ))}
           </div>
         )}
 
-        <PillToggle
-          options={FILTER_OPTIONS}
-          value={typeFilter}
-          onChange={setTypeFilter}
-        />
-      </div>
-
-      {/* ── Weekly Bar Chart ── */}
-      {loading ? (
-        <div className="mx-4 mb-4 bg-surface rounded-[var(--radius-lg)] shadow-[var(--shadow-card)] p-4">
-          <Skeleton className="h-3 w-36 mb-3" />
-          <Skeleton className="h-16 w-full" />
-        </div>
-      ) : (
-        <WeeklyBarsCard transactions={transactions} />
-      )}
-
-      {/* ── Transaction list ── */}
-      {loading ? (
-        <div className="bg-surface rounded-[var(--radius-lg)] shadow-[var(--shadow-card)] mx-4 mb-4 overflow-hidden divide-y divide-[var(--color-border-hairline)]">
-          {[...Array(5)].map((_, i) => (
-            <TransactionSkeleton key={i} />
-          ))}
-        </div>
-      ) : filtered.length === 0 ? (
-        <EmptyState
-          icon={WalletIcon}
-          title={Object.keys(activeFilters).length > 0 || typeFilter !== 'ALL' ? 'No matching transactions' : 'No transactions yet'}
-          subtitle={Object.keys(activeFilters).length > 0 || typeFilter !== 'ALL' ? 'Try adjusting your filters.' : 'Tap + to record your first transaction.'}
-        />
-      ) : (
-        <div>
-          {Object.entries(grouped).map(([day, txs]) => (
-            <div key={day}>
-              <p className="px-5 py-2 text-xs text-text-secondary font-semibold uppercase tracking-wide">
-                {format(new Date(day), 'EEEE, MMM d')}
-              </p>
-              <div className="bg-surface rounded-[var(--radius-lg)] shadow-[var(--shadow-card)] mx-4 mb-3 overflow-hidden divide-y divide-[var(--color-border-hairline)]">
-                {txs.map(tx => (
-                  <TransactionRow key={tx.id} tx={tx} />
-                ))}
+        {/* ── List ── */}
+        {loading && transactions.length === 0 ? (
+          <div className="bg-surface rounded-[var(--radius-lg)] shadow-[var(--shadow-card)] overflow-hidden divide-y divide-[var(--color-border-hairline)]">
+            {[...Array(5)].map((_, i) => <TransactionSkeleton key={i} />)}
+          </div>
+        ) : transactions.length === 0 ? (
+          <EmptyState
+            icon={WalletIcon}
+            title={hasAnyFilter ? 'No matching transactions' : 'No transactions yet'}
+            subtitle={hasAnyFilter ? 'Try adjusting your filters.' : 'Tap + to record your first transaction.'}
+          />
+        ) : (
+          <div className={`transition-opacity ${loading ? 'opacity-50' : ''}`}>
+            {grouped.map(({ day, txs, net }) => (
+              <div key={day}>
+                <div className="flex items-center justify-between px-1 py-2">
+                  <p className="text-xs text-text-secondary font-semibold uppercase tracking-wide">
+                    {format(new Date(`${day}T00:00:00`), 'EEEE, MMM d')}
+                  </p>
+                  <p className={`text-xs font-semibold tabular-nums ${net >= 0 ? 'text-success' : 'text-text-secondary'}`}>
+                    {net >= 0 ? '+' : '-'}{formatAmount(Math.abs(net), BASE_CURRENCY)}
+                  </p>
+                </div>
+                <div className="bg-surface rounded-[var(--radius-lg)] shadow-[var(--shadow-card)] mb-3 overflow-hidden divide-y divide-[var(--color-border-hairline)]">
+                  {txs.map(tx => (
+                    <TransactionRow key={tx.id} tx={tx} onClick={t => setModal({ tx: t })} />
+                  ))}
+                </div>
               </div>
-            </div>
-          ))}
-        </div>
-      )}
+            ))}
+            {hasMore && (
+              <button
+                type="button"
+                onClick={loadMore}
+                disabled={loadingMore}
+                className="w-full py-2.5 text-sm font-medium text-primary bg-surface rounded-[var(--radius-lg)] shadow-[var(--shadow-card)] hover:bg-surface-2 disabled:opacity-60"
+              >
+                {loadingMore ? 'Loading…' : 'Load more'}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
 
       {/* ── FAB ── */}
       <motion.button
@@ -290,14 +295,17 @@ export function TransactionsView({ initialTransactions, initialWallets }: Transa
         <Plus size={24} />
       </motion.button>
 
-      {/* ── Modal / no-wallet guard ── */}
-      {showModal && (
+      {/* ── Add / edit modal ── */}
+      {modal && (
         wallets.length > 0 ? (
           <TransactionModal
-            open={showModal}
-            onClose={() => setShowModal(false)}
+            key={modal.tx?.id ?? 'new'}
+            open
+            onClose={() => setModal(null)}
             onSave={handleSave}
+            onDelete={handleDelete}
             wallets={wallets}
+            transaction={modal.tx}
           />
         ) : (
           <p className="fixed bottom-32 left-1/2 -translate-x-1/2 bg-surface text-sm px-4 py-2 rounded-full border border-white/10 text-text-primary z-50">
@@ -306,13 +314,30 @@ export function TransactionsView({ initialTransactions, initialWallets }: Transa
         )
       )}
 
-      {/* ── Filter Sheet ── */}
-      <FilterSheet
-        open={filterSheetOpen}
-        onClose={() => setFilterSheetOpen(false)}
-        onApply={handleApplyFilters}
-        wallets={wallets}
-      />
+      {/* ── Mobile filter sheet (same panel, applies instantly) ── */}
+      <AnimatePresence>
+        {sheetOpen && (
+          <>
+            <motion.div className="lg:hidden fixed inset-0 bg-black/40 z-40"
+              initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+              onClick={() => setSheetOpen(false)} />
+            <motion.div
+              role="dialog" aria-modal="true" aria-label="Filters"
+              className="lg:hidden fixed inset-x-0 bottom-0 z-50 bg-surface rounded-t-[var(--radius-lg)] max-h-[85dvh] flex flex-col"
+              initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
+              transition={{ type: 'spring', stiffness: 320, damping: 32 }}
+            >
+              <div className="overflow-y-auto p-4">{panel}</div>
+              <div className="p-3 border-t border-hairline pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+                <button type="button" onClick={() => setSheetOpen(false)}
+                  className="w-full py-2.5 rounded-full bg-primary text-white text-sm font-semibold">
+                  Show {stats ? stats.count.toLocaleString('en-US') : ''} results
+                </button>
+              </div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
     </div>
   )
 }

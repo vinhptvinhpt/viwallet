@@ -7,14 +7,20 @@ test('builds amount range and category-in filter', () => {
   expect(w.categoryId).toEqual({ in: ['a', 'b'] })
 })
 
-test('text query searches note case-insensitively', () => {
+test('text query searches note and category name case-insensitively', () => {
   const w = buildTransactionWhere('u1', { q: 'coffee' })
-  expect(w.note).toEqual({ contains: 'coffee', mode: 'insensitive' })
+  const text = { contains: 'coffee', mode: 'insensitive' }
+  expect(w.OR).toEqual([{ note: text }, { category: { name: text } }])
 })
 
 test('label filter matches transactions having any of the labels', () => {
   const w = buildTransactionWhere('u1', { labelIds: 'l1,l2' })
   expect(w.labels).toEqual({ some: { id: { in: ['l1', 'l2'] } } })
+})
+
+test('walletIds filters by several wallets and wins over walletId', () => {
+  expect(buildTransactionWhere('u1', { walletIds: 'w1,w2', walletId: 'w3' }).walletId).toEqual({ in: ['w1', 'w2'] })
+  expect(buildTransactionWhere('u1', { walletId: 'w3' }).walletId).toBe('w3')
 })
 
 test('empty query yields only the user scope', () => {

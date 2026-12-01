@@ -8,6 +8,7 @@ import { ownedLabelIds } from '@/lib/labels'
 export const dynamic = 'force-dynamic'
 
 const updateSchema = z.object({
+  walletId: z.string().uuid().optional(),
   categoryId: z.string().optional(),
   type: z.enum(['EXPENSE', 'INCOME', 'TRANSFER', 'DEBT_LOAN']).optional(),
   amount: z.number().int().positive().optional(),
@@ -21,6 +22,9 @@ const updateSchema = z.object({
   location: z.string().nullable().optional(),
   labelIds: z.array(z.string().uuid()).max(20).optional(),
 })
+
+// Signed effect of a transaction on its wallet's balance.
+const balanceEffect = (type: string, amount: number) => (type === 'INCOME' ? amount : -amount)
 
 export async function PATCH(
   request: Request,
@@ -39,32 +43,37 @@ export async function PATCH(
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
 
   const { labelIds, ...fields } = parsed.data
-  const data: Record<string, unknown> = { ...fields }
-  if (fields.date) {
-    data.date = new Date(fields.date)
+
+  if (fields.walletId && fields.walletId !== existing.walletId) {
+    const owned = await prisma.wallet.findFirst({ where: { id: fields.walletId, userId: user.id } })
+    if (!owned) return NextResponse.json({ error: 'Wallet not found' }, { status: 400 })
   }
+  if (fields.categoryId && fields.categoryId !== existing.categoryId) {
+    const visible = await prisma.category.findFirst({
+      where: { id: fields.categoryId, OR: [{ userId: user.id }, { userId: null }] },
+    })
+    if (!visible) return NextResponse.json({ error: 'Category not found' }, { status: 400 })
+  }
+
+  const data: Record<string, unknown> = { ...fields }
+  if (fields.date) data.date = new Date(fields.date)
   const labels = await ownedLabelIds(user.id, labelIds)
   if (labels) data.labels = { set: labels.map((labelId) => ({ id: labelId })) }
 
-  const transaction = await prisma.transaction.update({
-    where: { id },
-    data,
-    include: TX_INCLUDE,
+  const oldEffect = balanceEffect(existing.type, existing.amount)
+  const newWalletId = fields.walletId ?? existing.walletId
+  const newEffect = balanceEffect(fields.type ?? existing.type, fields.amount ?? existing.amount)
+
+  const transaction = await prisma.$transaction(async (db) => {
+    const updated = await db.transaction.update({ where: { id }, data, include: TX_INCLUDE })
+    if (newWalletId !== existing.walletId) {
+      await db.wallet.update({ where: { id: existing.walletId }, data: { currentBalance: { increment: -oldEffect } } })
+      await db.wallet.update({ where: { id: newWalletId }, data: { currentBalance: { increment: newEffect } } })
+    } else if (newEffect !== oldEffect) {
+      await db.wallet.update({ where: { id: newWalletId }, data: { currentBalance: { increment: newEffect - oldEffect } } })
+    }
+    return updated
   })
-
-  // Correct wallet balance if amount or type changed
-  const newAmount = parsed.data.amount ?? existing.amount
-  const newType = parsed.data.type ?? existing.type
-  const oldDelta = existing.type === 'INCOME' ? existing.amount : -existing.amount
-  const newDelta = newType === 'INCOME' ? newAmount : -newAmount
-  const balanceDiff = newDelta - oldDelta
-
-  if (balanceDiff !== 0) {
-    await prisma.wallet.update({
-      where: { id: existing.walletId },
-      data: { currentBalance: { increment: balanceDiff } },
-    })
-  }
 
   return NextResponse.json(transaction)
 }
@@ -81,14 +90,13 @@ export async function DELETE(
   const tx = await prisma.transaction.findFirst({ where: { id, userId: user.id } })
   if (!tx) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
-  await prisma.transaction.delete({ where: { id } })
-
-  // Reverse the balance effect
-  const delta = tx.type === 'INCOME' ? -tx.amount : tx.amount
-  await prisma.wallet.update({
-    where: { id: tx.walletId },
-    data: { currentBalance: { increment: delta } },
-  })
+  await prisma.$transaction([
+    prisma.transaction.delete({ where: { id } }),
+    prisma.wallet.update({
+      where: { id: tx.walletId },
+      data: { currentBalance: { increment: -balanceEffect(tx.type, tx.amount) } },
+    }),
+  ])
 
   return NextResponse.json({ success: true })
 }
