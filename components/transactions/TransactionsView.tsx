@@ -219,7 +219,7 @@ export function TransactionsView({ initialTransactions, initialWallets }: Transa
           </div>
           {stats && (
             <div className="flex items-center gap-3 text-xs tabular-nums">
-              <span className="text-text-secondary">{stats.count.toLocaleString('en-US')} records</span>
+              <span className="text-text-secondary">{stats.count.toLocaleString('en-US')} {stats.count === 1 ? 'record' : 'records'}</span>
               <span className="text-success font-semibold">+{formatAmount(stats.income, BASE_CURRENCY)}</span>
               <span className="text-danger font-semibold">-{formatAmount(stats.expense, BASE_CURRENCY)}</span>
             </div>
