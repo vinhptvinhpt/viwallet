@@ -17,7 +17,7 @@ export default async function DashboardPage() {
   const [rawWallets, rawBudgets, rawTransactions, monthTxs] = await Promise.all([
     prisma.wallet.findMany({
       where: { userId: user.id, archived: false },
-      orderBy: { sortOrder: 'asc' },
+      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
     }),
     prisma.budget.findMany({
       where: { userId: user.id },

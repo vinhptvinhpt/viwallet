@@ -19,7 +19,7 @@ export default async function TransactionsPage() {
     }),
     prisma.wallet.findMany({
       where: { userId: user.id, archived: false },
-      orderBy: { sortOrder: 'asc' },
+      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
     }),
   ])
 

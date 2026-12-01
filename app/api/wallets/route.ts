@@ -20,7 +20,7 @@ export async function GET() {
 
   const wallets = await prisma.wallet.findMany({
     where: { userId: user.id, archived: false },
-    orderBy: { sortOrder: 'asc' },
+    orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
   })
   return NextResponse.json(wallets)
 }
@@ -33,10 +33,13 @@ export async function POST(request: Request) {
   const parsed = walletSchema.safeParse(body)
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
 
+  // New wallets go to the end of the user's order.
+  const last = await prisma.wallet.aggregate({ where: { userId: user.id }, _max: { sortOrder: true } })
   const wallet = await prisma.wallet.create({
     data: {
       ...parsed.data,
       currentBalance: parsed.data.initialBalance,
+      sortOrder: (last._max.sortOrder ?? -1) + 1,
       userId: user.id,
     },
   })
