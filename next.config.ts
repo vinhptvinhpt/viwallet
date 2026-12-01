@@ -3,7 +3,8 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   experimental: {
     staleTimes: {
-      dynamic: 60,
+      // Pages show balances that change on every write, so dynamic pages are never reused from the client cache.
+      dynamic: 0,
       static: 180,
     },
   },

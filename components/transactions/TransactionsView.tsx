@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Plus, Search, SlidersHorizontal, X, Wallet as WalletIcon } from 'lucide-react'
 import { format } from 'date-fns'
+import { useRouter } from 'next/navigation'
 import { motion, AnimatePresence } from 'motion/react'
 import { TransactionRow } from '@/components/transactions/TransactionRow'
 import { TransactionModal } from '@/components/transactions/TransactionModal'
@@ -38,6 +39,7 @@ export interface TransactionsViewProps {
 }
 
 export function TransactionsView({ initialTransactions, initialWallets }: TransactionsViewProps) {
+  const router = useRouter()
   const [transactions, setTransactions] = useState<TransactionWithRelations[]>(initialTransactions)
   const [wallets, setWallets] = useState<Wallet[]>(initialWallets)
   const [categories, setCategories] = useState<CategoryWithUsage[]>([])
@@ -122,6 +124,8 @@ export function TransactionsView({ initialTransactions, initialWallets }: Transa
   }
 
   function refreshAfterWrite() {
+    // Drop cached server-rendered pages (dashboard balances, budgets…) so other screens show the new data.
+    router.refresh()
     refreshWallets()
     fetch(`/api/transactions/stats?${params}`).then(r => r.json()).then(s => { if (typeof s?.count === 'number') setStats(s) }).catch(() => {})
   }
