@@ -1,10 +1,13 @@
 // One-line quick add: extracts amount, category, wallet and date from free-form
-// text such as "35k cafe" or "1.2tr xăng mbbank hôm qua".
+// text such as "35k cafe" or "1.2tr xăng mbbank hôm qua". The category comes
+// from a typed name, the user's own history (ctx.history), the built-in
+// keyword table, or the fallback — in that order.
 // Pure module — no React, no fetch. All money values are integer minor units
 // (this app scales every currency ×100, see lib/currency.ts formatAmount).
 // Input may be NFC or NFD (macOS/iOS keyboards); it is normalized once here.
 
 import { addDays, format } from 'date-fns'
+import { suggestCategory, type HistoryModel } from '@/lib/quick-add-history'
 
 export interface QuickAddWallet {
   id: string
@@ -17,11 +20,15 @@ export interface QuickAddCategory {
   id: string
   name: string
   type: 'EXPENSE' | 'INCOME'
+  /** Set for the user's own categories; keyword ties prefer it over seeded ones. */
+  userId?: string | null
 }
 
 export interface QuickAddContext {
   wallets: QuickAddWallet[]
   categories: QuickAddCategory[]
+  /** Category suggestion model learned from the user's own notes. */
+  history?: HistoryModel
   /** Injectable for tests; defaults to now. */
   now?: Date
 }
@@ -316,68 +323,71 @@ function findWallet(tokens: string[], skip: Set<number>, wallets: QuickAddWallet
 
 interface KeywordEntry {
   phrase: string
-  category: string // default category name from prisma/seed.ts
+  /** Ordered candidate category names; the first one the user has wins. */
+  categories: string[]
   type: 'EXPENSE' | 'INCOME'
   /** Weak keywords ("mua") only apply when no stronger keyword matched. */
   weak?: boolean
 }
 
-// Built-in Vietnamese/English keywords → seeded category names.
+// Built-in Vietnamese/English keywords → likely category names (seeded names
+// plus common alternatives, so users with custom category sets are covered).
 // Matching always prefers the longest phrase, so entry order only breaks ties.
 const KEYWORDS: KeywordEntry[] = [
-  { phrase: 'điện thoại', category: 'Bills & Utilities', type: 'EXPENSE' },
-  { phrase: 'vé máy bay', category: 'Travel', type: 'EXPENSE' },
-  { phrase: 'trà sữa', category: 'Food & Dining', type: 'EXPENSE' },
-  { phrase: 'bánh mì', category: 'Food & Dining', type: 'EXPENSE' },
-  { phrase: 'gửi xe', category: 'Transportation', type: 'EXPENSE' },
-  { phrase: 'vé xe', category: 'Transportation', type: 'EXPENSE' },
-  { phrase: 'sửa xe', category: 'Transportation', type: 'EXPENSE' },
-  { phrase: 'thuê nhà', category: 'Housing', type: 'EXPENSE' },
-  { phrase: 'tiền nhà', category: 'Housing', type: 'EXPENSE' },
-  { phrase: 'khách sạn', category: 'Travel', type: 'EXPENSE' },
-  { phrase: 'du lịch', category: 'Travel', type: 'EXPENSE' },
-  { phrase: 'khoá học', category: 'Education', type: 'EXPENSE' },
-  { phrase: 'cắt tóc', category: 'Personal Care', type: 'EXPENSE' },
-  { phrase: 'mỹ phẩm', category: 'Personal Care', type: 'EXPENSE' },
-  { phrase: 'bệnh viện', category: 'Health', type: 'EXPENSE' },
-  { phrase: 'được tặng', category: 'Gift', type: 'INCOME' },
-  { phrase: 'lì xì', category: 'Gift', type: 'INCOME' },
-  { phrase: 'cà phê', category: 'Food & Dining', type: 'EXPENSE' },
-  { phrase: 'cafe', category: 'Food & Dining', type: 'EXPENSE' },
-  { phrase: 'coffee', category: 'Food & Dining', type: 'EXPENSE' },
-  { phrase: 'ăn', category: 'Food & Dining', type: 'EXPENSE' },
-  { phrase: 'cơm', category: 'Food & Dining', type: 'EXPENSE' },
-  { phrase: 'phở', category: 'Food & Dining', type: 'EXPENSE' },
-  { phrase: 'bún', category: 'Food & Dining', type: 'EXPENSE' },
-  { phrase: 'nhậu', category: 'Food & Dining', type: 'EXPENSE' },
-  { phrase: 'xăng', category: 'Transportation', type: 'EXPENSE' },
-  { phrase: 'grab', category: 'Transportation', type: 'EXPENSE' },
-  { phrase: 'taxi', category: 'Transportation', type: 'EXPENSE' },
-  { phrase: 'mua', category: 'Shopping', type: 'EXPENSE', weak: true },
-  { phrase: 'quần', category: 'Shopping', type: 'EXPENSE' },
-  { phrase: 'áo', category: 'Shopping', type: 'EXPENSE' },
-  { phrase: 'giày', category: 'Shopping', type: 'EXPENSE' },
-  { phrase: 'shopee', category: 'Shopping', type: 'EXPENSE' },
-  { phrase: 'lazada', category: 'Shopping', type: 'EXPENSE' },
-  { phrase: 'phim', category: 'Entertainment', type: 'EXPENSE' },
-  { phrase: 'game', category: 'Entertainment', type: 'EXPENSE' },
-  { phrase: 'netflix', category: 'Entertainment', type: 'EXPENSE' },
-  { phrase: 'spotify', category: 'Entertainment', type: 'EXPENSE' },
-  { phrase: 'thuốc', category: 'Health', type: 'EXPENSE' },
-  { phrase: 'khám', category: 'Health', type: 'EXPENSE' },
-  { phrase: 'điện', category: 'Bills & Utilities', type: 'EXPENSE' },
-  { phrase: 'nước', category: 'Bills & Utilities', type: 'EXPENSE' },
-  { phrase: 'internet', category: 'Bills & Utilities', type: 'EXPENSE' },
-  { phrase: 'wifi', category: 'Bills & Utilities', type: 'EXPENSE' },
-  { phrase: 'học', category: 'Education', type: 'EXPENSE' },
-  { phrase: 'sách', category: 'Education', type: 'EXPENSE' },
-  { phrase: 'spa', category: 'Personal Care', type: 'EXPENSE' },
-  { phrase: 'lương', category: 'Salary', type: 'INCOME' },
-  { phrase: 'salary', category: 'Salary', type: 'INCOME' },
-  { phrase: 'freelance', category: 'Freelance', type: 'INCOME' },
-  { phrase: 'cổ tức', category: 'Investment', type: 'INCOME' },
-  { phrase: 'lãi', category: 'Investment', type: 'INCOME' },
-  { phrase: 'thưởng', category: 'Other Income', type: 'INCOME' },
+  { phrase: 'điện thoại', categories: ['Telephony, mobile phone', 'Bills & Utilities'], type: 'EXPENSE' },
+  { phrase: 'vé máy bay', categories: ['Holiday, trips, hotels', 'Travel'], type: 'EXPENSE' },
+  { phrase: 'trà sữa', categories: ['Food & Drinks', 'Food & Dining'], type: 'EXPENSE' },
+  { phrase: 'bánh mì', categories: ['Food & Drinks', 'Food & Dining'], type: 'EXPENSE' },
+  { phrase: 'gửi xe', categories: ['Parking', 'Transportation'], type: 'EXPENSE' },
+  { phrase: 'đỗ xe', categories: ['Parking', 'Transportation'], type: 'EXPENSE' },
+  { phrase: 'vé xe', categories: ['Public transport', 'Transportation'], type: 'EXPENSE' },
+  { phrase: 'sửa xe', categories: ['Vehicle maintenance', 'Transportation'], type: 'EXPENSE' },
+  { phrase: 'thuê nhà', categories: ['Housing'], type: 'EXPENSE' },
+  { phrase: 'tiền nhà', categories: ['Housing'], type: 'EXPENSE' },
+  { phrase: 'khách sạn', categories: ['Holiday, trips, hotels', 'Travel'], type: 'EXPENSE' },
+  { phrase: 'du lịch', categories: ['Holiday, trips, hotels', 'Travel'], type: 'EXPENSE' },
+  { phrase: 'khoá học', categories: ['Education, development', 'Education'], type: 'EXPENSE' },
+  { phrase: 'cắt tóc', categories: ['Wellness, beauty', 'Personal Care'], type: 'EXPENSE' },
+  { phrase: 'mỹ phẩm', categories: ['Wellness, beauty', 'Personal Care'], type: 'EXPENSE' },
+  { phrase: 'bệnh viện', categories: ['Health care, doctor', 'Health'], type: 'EXPENSE' },
+  { phrase: 'được tặng', categories: ['Gift', 'Gifts', 'Income'], type: 'INCOME' },
+  { phrase: 'lì xì', categories: ['Gift', 'Gifts', 'Income'], type: 'INCOME' },
+  { phrase: 'cà phê', categories: ['Food & Drinks', 'Food & Dining'], type: 'EXPENSE' },
+  { phrase: 'cafe', categories: ['Food & Drinks', 'Food & Dining'], type: 'EXPENSE' },
+  { phrase: 'coffee', categories: ['Food & Drinks', 'Food & Dining'], type: 'EXPENSE' },
+  { phrase: 'ăn', categories: ['Food & Drinks', 'Food & Dining'], type: 'EXPENSE' },
+  { phrase: 'cơm', categories: ['Food & Drinks', 'Food & Dining'], type: 'EXPENSE' },
+  { phrase: 'phở', categories: ['Food & Drinks', 'Food & Dining'], type: 'EXPENSE' },
+  { phrase: 'bún', categories: ['Food & Drinks', 'Food & Dining'], type: 'EXPENSE' },
+  { phrase: 'nhậu', categories: ['Food & Drinks', 'Food & Dining'], type: 'EXPENSE' },
+  { phrase: 'xăng', categories: ['Fuel', 'Transportation'], type: 'EXPENSE' },
+  { phrase: 'grab', categories: ['Taxi', 'Transportation'], type: 'EXPENSE' },
+  { phrase: 'taxi', categories: ['Taxi', 'Transportation'], type: 'EXPENSE' },
+  { phrase: 'mua', categories: ['Shopping'], type: 'EXPENSE', weak: true },
+  { phrase: 'quần', categories: ['Clothes & shoes', 'Shopping'], type: 'EXPENSE' },
+  { phrase: 'áo', categories: ['Clothes & shoes', 'Shopping'], type: 'EXPENSE' },
+  { phrase: 'giày', categories: ['Clothes & shoes', 'Shopping'], type: 'EXPENSE' },
+  { phrase: 'shopee', categories: ['Shopping'], type: 'EXPENSE' },
+  { phrase: 'lazada', categories: ['Shopping'], type: 'EXPENSE' },
+  { phrase: 'phim', categories: ['Culture, sport events', 'Life & Entertainment', 'Entertainment'], type: 'EXPENSE' },
+  { phrase: 'game', categories: ['Software, apps, games', 'Life & Entertainment', 'Entertainment'], type: 'EXPENSE' },
+  { phrase: 'netflix', categories: ['Software, apps, games', 'Life & Entertainment', 'Entertainment'], type: 'EXPENSE' },
+  { phrase: 'spotify', categories: ['Software, apps, games', 'Life & Entertainment', 'Entertainment'], type: 'EXPENSE' },
+  { phrase: 'thuốc', categories: ['Drug-store, chemist', 'Health'], type: 'EXPENSE' },
+  { phrase: 'khám', categories: ['Health care, doctor', 'Health'], type: 'EXPENSE' },
+  { phrase: 'điện', categories: ['Energy, utilities', 'Bills & Utilities'], type: 'EXPENSE' },
+  { phrase: 'nước', categories: ['Energy, utilities', 'Bills & Utilities'], type: 'EXPENSE' },
+  { phrase: 'internet', categories: ['Internet', 'Bills & Utilities'], type: 'EXPENSE' },
+  { phrase: 'wifi', categories: ['Internet', 'Bills & Utilities'], type: 'EXPENSE' },
+  { phrase: 'học', categories: ['Education, development', 'Education'], type: 'EXPENSE' },
+  { phrase: 'sách', categories: ['Books, audio, subscriptions', 'Education'], type: 'EXPENSE' },
+  { phrase: 'spa', categories: ['Wellness, beauty', 'Personal Care'], type: 'EXPENSE' },
+  { phrase: 'lương', categories: ['Salary', 'Income'], type: 'INCOME' },
+  { phrase: 'salary', categories: ['Salary', 'Income'], type: 'INCOME' },
+  { phrase: 'freelance', categories: ['Freelance', 'Income'], type: 'INCOME' },
+  { phrase: 'cổ tức', categories: ['Investment', 'Income'], type: 'INCOME' },
+  { phrase: 'lãi', categories: ['Investment', 'Income'], type: 'INCOME' },
+  { phrase: 'thưởng', categories: ['Other Income', 'Income'], type: 'INCOME' },
 ]
 
 /** The user's own category names: whole phrase, diacritics-insensitive, longest wins. */
@@ -443,14 +453,32 @@ function findKeyword(
   return strong ?? weak
 }
 
-/** "Other Expense" / "Other Income", else the first category of that type. */
+/**
+ * First candidate category name the user actually has (with the keyword's
+ * type); a user-owned category beats a seeded one that shares the name.
+ */
+function resolveKeywordCategory(
+  categories: QuickAddCategory[],
+  entry: KeywordEntry
+): QuickAddCategory | null {
+  for (const name of entry.categories) {
+    const key = nameKey(name)
+    const matches = categories.filter((c) => c.type === entry.type && nameKey(c.name) === key)
+    const own = matches.find((c) => c.userId != null)
+    if (own) return own
+    if (matches.length > 0) return matches[0]
+  }
+  return null
+}
+
+/** "Other Expense"/"Others", "Other Income"/"Income", else the first of that type. */
 function fallbackCategory(categories: QuickAddCategory[], type: 'EXPENSE' | 'INCOME'): QuickAddCategory | null {
-  const otherKey = nameKey(type === 'EXPENSE' ? 'Other Expense' : 'Other Income')
-  return (
-    categories.find((c) => c.type === type && nameKey(c.name) === otherKey) ??
-    categories.find((c) => c.type === type) ??
-    null
-  )
+  const preferred = type === 'EXPENSE' ? ['Other Expense', 'Others'] : ['Other Income', 'Income']
+  for (const name of preferred) {
+    const hit = categories.find((c) => c.type === type && nameKey(c.name) === nameKey(name))
+    if (hit) return hit
+  }
+  return categories.find((c) => c.type === type) ?? null
 }
 
 // ─── Entry point ──────────────────────────────────────────────────────────────
@@ -491,8 +519,15 @@ export function parseQuickAdd(input: string, ctx: QuickAddContext): QuickAddResu
     }
   }
 
-  // Category + type. A leading "+" forces INCOME: only income categories and
-  // income keywords are eligible, and a missed match falls back to Other Income.
+  // Category + type, by priority: a typed category name, the user's own
+  // history, the built-in keywords, then the fallback. A leading "+" forces
+  // INCOME: only income categories and income keywords are eligible, and a
+  // missed match falls back to Other Income.
+  const note = tokens
+    .filter((_t, i) => !removed.has(i))
+    .join(' ')
+    .slice(0, 500)
+
   let type: 'EXPENSE' | 'INCOME' = forceIncome ? 'INCOME' : 'EXPENSE'
   let categoryId: string | null = null
   let categoryMatched = false
@@ -502,31 +537,40 @@ export function parseQuickAdd(input: string, ctx: QuickAddContext): QuickAddResu
     categoryMatched = true
     type = nameHit.category.type
   } else {
-    const kwHit = findKeyword(tokens, removed, forceIncome)
-    if (kwHit) {
-      const target = ctx.categories.find(
-        (c) => c.type === kwHit.entry.type && nameKey(c.name) === nameKey(kwHit.entry.category)
-      )
-      if (target) {
-        categoryId = target.id
-        categoryMatched = true
-        type = target.type
-      } else {
-        // Keyword matched but that default category name doesn't exist for this user.
-        const fb = fallbackCategory(ctx.categories, kwHit.entry.type)
-        categoryId = fb ? fb.id : null
-        type = kwHit.entry.type
+    // What the user usually chose for notes like this one.
+    if (ctx.history) {
+      const allowed = (id: string): boolean => {
+        const cat = ctx.categories.find((c) => c.id === id)
+        return !!cat && (!forceIncome || cat.type === 'INCOME')
       }
-    } else {
-      const fb = fallbackCategory(ctx.categories, type)
-      categoryId = fb ? fb.id : null
+      const suggested = suggestCategory(ctx.history, note, allowed)
+      const cat = suggested === null ? undefined : ctx.categories.find((c) => c.id === suggested)
+      if (cat) {
+        categoryId = cat.id
+        categoryMatched = true
+        type = cat.type
+      }
+    }
+    if (!categoryMatched) {
+      const kwHit = findKeyword(tokens, removed, forceIncome)
+      if (kwHit) {
+        const target = resolveKeywordCategory(ctx.categories, kwHit.entry)
+        if (target) {
+          categoryId = target.id
+          categoryMatched = true
+          type = target.type
+        } else {
+          // Keyword matched but none of its candidate categories exist for this user.
+          const fb = fallbackCategory(ctx.categories, kwHit.entry.type)
+          categoryId = fb ? fb.id : null
+          type = kwHit.entry.type
+        }
+      } else {
+        const fb = fallbackCategory(ctx.categories, type)
+        categoryId = fb ? fb.id : null
+      }
     }
   }
-
-  const note = tokens
-    .filter((_t, i) => !removed.has(i))
-    .join(' ')
-    .slice(0, 500)
 
   return { amount, type, categoryId, walletId, date: day, note, walletMatched, categoryMatched }
 }

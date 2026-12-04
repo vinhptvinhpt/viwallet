@@ -44,6 +44,9 @@ const CATEGORIES = [
   { id: 'c-other-exp', name: 'Other Expense', type: 'EXPENSE', usage: 0 },
 ]
 
+// The user always filed "cafe" under Other Expense — Quick add should learn that.
+const HISTORY_ROWS = [{ note: 'cafe', categoryId: 'c-other-exp', count: 3 }]
+
 const SAVED_TX = {
   id: 'tx-1',
   amount: 3500000,
@@ -55,11 +58,13 @@ const SAVED_TX = {
 
 const postBodies: Record<string, unknown>[] = []
 let postShouldFail = false
+let historyResponse: () => Promise<Response> = () => Promise.resolve(okJson(HISTORY_ROWS))
 
 const okJson = (data: unknown) => ({ ok: true, json: async () => data }) as unknown as Response
 
 const fetchMock = jest.fn(async (url: string, init?: RequestInit): Promise<Response> => {
   if (url === '/api/categories') return okJson(CATEGORIES)
+  if (url === '/api/transactions/note-history') return historyResponse()
   if (url === '/api/transactions' && init?.method === 'POST') {
     if (init.body) postBodies.push(JSON.parse(String(init.body)) as Record<string, unknown>)
     return postShouldFail
@@ -76,6 +81,7 @@ beforeAll(() => {
 beforeEach(() => {
   postBodies.length = 0
   postShouldFail = false
+  historyResponse = () => Promise.resolve(okJson(HISTORY_ROWS))
 })
 
 async function renderQuickAdd() {
@@ -86,7 +92,11 @@ async function renderQuickAdd() {
   return { onSaved, onUndone, input: screen.getByLabelText('Quick add') }
 }
 
-test('Enter posts the parsed transaction and clears the input', async () => {
+function historyFetchCount(): number {
+  return fetchMock.mock.calls.filter((call) => call[0] === '/api/transactions/note-history').length
+}
+
+test('Enter posts the learned category and clears the input', async () => {
   const { onSaved, input } = await renderQuickAdd()
 
   fireEvent.change(input, { target: { value: '35k cafe' } })
@@ -95,7 +105,7 @@ test('Enter posts the parsed transaction and clears the input', async () => {
   await waitFor(() => expect(postBodies).toHaveLength(1))
   expect(postBodies[0]).toMatchObject({
     walletId: 'w-cash', // default wallet: first non-savings
-    categoryId: 'c-food', // "cafe" → Food & Dining
+    categoryId: 'c-other-exp', // learned: "cafe" was always Other Expense
     type: 'EXPENSE',
     amount: 3500000, // 35k VND in minor units
     currency: 'VND',
@@ -113,6 +123,35 @@ test('Enter posts the parsed transaction and clears the input', async () => {
   expect(input).toHaveValue('')
   expect(onSaved).toHaveBeenCalledTimes(1)
   expect(onSaved.mock.calls[0][0]).toMatchObject({ id: 'tx-1' })
+
+  // A successful save reloads the history so the next entry learns from it.
+  await waitFor(() => expect(historyFetchCount()).toBe(2))
+})
+
+test('Enter while the history is still loading does not post', async () => {
+  historyResponse = () => new Promise(() => {}) // never settles
+  const { onSaved, input } = await renderQuickAdd()
+
+  fireEvent.change(input, { target: { value: '35k cafe' } })
+  fireEvent.keyDown(input, { key: 'Enter' })
+
+  expect(postBodies).toHaveLength(0)
+  expect(onSaved).not.toHaveBeenCalled()
+  expect(screen.getByText('Loading suggestions…')).toBeInTheDocument()
+  expect(input).toHaveValue('35k cafe')
+})
+
+test('a failed history request still saves via the keyword table', async () => {
+  historyResponse = () =>
+    Promise.resolve({ ok: false, status: 500, json: async () => ({}) } as unknown as Response)
+  const { onSaved, input } = await renderQuickAdd()
+
+  fireEvent.change(input, { target: { value: '35k cafe' } })
+  fireEvent.keyDown(input, { key: 'Enter' })
+
+  await waitFor(() => expect(postBodies).toHaveLength(1))
+  expect(postBodies[0]).toMatchObject({ categoryId: 'c-food' }) // keyword fallback
+  expect(onSaved).toHaveBeenCalledTimes(1)
 })
 
 test('Enter without an amount shows a hint and never posts', async () => {

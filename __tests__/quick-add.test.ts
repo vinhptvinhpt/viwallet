@@ -1,4 +1,5 @@
 import { parseQuickAdd, type QuickAddCategory, type QuickAddWallet } from '@/lib/quick-add'
+import { buildHistoryModel, type HistoryModel, type NoteHistoryRow } from '@/lib/quick-add-history'
 
 // Fixed clock: Friday, Dec 4 2026, 10:30 local time.
 const NOW = new Date(2026, 11, 4, 10, 30, 0)
@@ -32,10 +33,20 @@ const CATEGORIES: QuickAddCategory[] = [
   { id: 'c-other-inc', name: 'Other Income', type: 'INCOME' },
 ]
 
-function parse(input: string, over?: { wallets?: QuickAddWallet[]; categories?: QuickAddCategory[] }) {
+const histRow = (note: string, categoryId: string, count: number): NoteHistoryRow => ({
+  note,
+  categoryId,
+  count,
+})
+
+function parse(
+  input: string,
+  over?: { wallets?: QuickAddWallet[]; categories?: QuickAddCategory[]; history?: HistoryModel }
+) {
   return parseQuickAdd(input, {
     wallets: over?.wallets ?? WALLETS,
     categories: over?.categories ?? CATEGORIES,
+    history: over?.history,
     now: NOW,
   })
 }
@@ -410,5 +421,109 @@ describe('parseQuickAdd — acceptance criteria', () => {
       walletId: 'w-momo',
       categoryId: 'c-transport',
     })
+  })
+})
+
+describe('parseQuickAdd — learned history', () => {
+  // A custom category the user files "đổ xăng" under — not a seeded name, so
+  // only the history (or a typed name) can ever pick it.
+  const OWN: QuickAddCategory[] = [
+    ...CATEGORIES,
+    { id: 'c-own-xe', name: 'Chi phí xe', type: 'EXPENSE' },
+  ]
+
+  it('the category the user usually chose for this note beats the keyword table', () => {
+    const history = buildHistoryModel([histRow('đổ xăng', 'c-own-xe', 3)])
+    const r = parse('đổ xăng 70k', { categories: OWN, history })
+    expect(r.categoryId).toBe('c-own-xe')
+    expect(r.categoryMatched).toBe(true)
+    expect(r.type).toBe('EXPENSE')
+    expect(r.amount).toBe(7000000)
+    expect(r.note).toBe('đổ xăng')
+  })
+
+  it('a typed category name still beats the history', () => {
+    const history = buildHistoryModel([histRow('đổ xăng', 'c-transport', 3)])
+    const own = [...OWN, { id: 'c-own', name: 'Đổ xăng', type: 'EXPENSE' as const }]
+    const r = parse('50k đổ xăng', { categories: own, history })
+    expect(r.categoryId).toBe('c-own')
+    expect(r.categoryMatched).toBe(true)
+    expect(r.note).toBe('đổ xăng')
+  })
+
+  it('a leading + only allows income categories from the history', () => {
+    const history = buildHistoryModel([
+      histRow('quà', 'c-other-exp', 4),
+      histRow('quà', 'c-gift', 2),
+    ])
+    const plus = parse('+500k quà', { history })
+    expect(plus.categoryId).toBe('c-gift')
+    expect(plus.type).toBe('INCOME')
+    // Without the +, the majority vote (an expense category) wins and the type follows it.
+    const plain = parse('500k quà', { history })
+    expect(plain.categoryId).toBe('c-other-exp')
+    expect(plain.type).toBe('EXPENSE')
+  })
+
+  it('the type follows an income category suggested without a leading +', () => {
+    const history = buildHistoryModel([histRow('hoa hồng', 'c-other-inc', 3)])
+    const r = parse('500k hoa hồng', { history })
+    expect(r.categoryId).toBe('c-other-inc')
+    expect(r.type).toBe('INCOME')
+  })
+
+  it('falls back to the keyword table when the history has no opinion', () => {
+    const history = buildHistoryModel([histRow('đổ xăng', 'c-own-xe', 3)])
+    const r = parse('50k grab', { categories: OWN, history })
+    expect(r.categoryId).toBe('c-transport')
+    expect(r.categoryMatched).toBe(true)
+  })
+
+  it('a history suggestion below the threshold is ignored', () => {
+    // "quà" alone splits 50/50 across two unrelated notes — no signal, and
+    // "quà" is not a keyword either, so the fallback applies.
+    const history = buildHistoryModel([
+      histRow('quà đầu năm', 'c-gift', 1),
+      histRow('quà cưới', 'c-other-exp', 1),
+    ])
+    const r = parse('500k quà', { history })
+    expect(r.categoryId).toBe('c-other-exp')
+    expect(r.categoryMatched).toBe(false)
+  })
+})
+
+describe('parseQuickAdd — keywords for non-seeded category names', () => {
+  const CUSTOM: QuickAddCategory[] = [
+    { id: 'c-food', name: 'Food & Drinks', type: 'EXPENSE' },
+    { id: 'c-fuel', name: 'Fuel', type: 'EXPENSE' },
+    { id: 'c-parking', name: 'Parking', type: 'EXPENSE' },
+    { id: 'c-taxi', name: 'Taxi', type: 'EXPENSE' },
+    { id: 'c-others', name: 'Others', type: 'EXPENSE' },
+    { id: 'c-income', name: 'Income', type: 'INCOME' },
+  ]
+
+  it.each<[string, string]>([
+    ['35k cafe', 'c-food'],
+    ['đổ xăng 70k', 'c-fuel'],
+    ['50k gửi xe', 'c-parking'],
+    ['50k đỗ xe', 'c-parking'],
+    ['50k grab', 'c-taxi'],
+    ['+20tr lương', 'c-income'],
+    ['50k xyz', 'c-others'], // fallback: no "Other Expense", but "Others" exists
+  ])('%s → %s', (input, categoryId) => {
+    expect(parse(input, { categories: CUSTOM }).categoryId).toBe(categoryId)
+  })
+
+  it('prefers a user-owned category over a seeded one with the same name', () => {
+    const dup: QuickAddCategory[] = [
+      { id: 'c-taxi-seed', name: 'Taxi', type: 'EXPENSE' },
+      { id: 'c-taxi-own', name: 'Taxi', type: 'EXPENSE', userId: 'u1' },
+    ]
+    expect(parse('50k grab', { categories: dup }).categoryId).toBe('c-taxi-own')
+    const noOwner: QuickAddCategory[] = [
+      { id: 'c-taxi-a', name: 'Taxi', type: 'EXPENSE' },
+      { id: 'c-taxi-b', name: 'Taxi', type: 'EXPENSE' },
+    ]
+    expect(parse('50k grab', { categories: noOwner }).categoryId).toBe('c-taxi-a')
   })
 })

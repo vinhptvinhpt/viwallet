@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { format, subDays } from 'date-fns'
 import { toast } from 'sonner'
 import { dateToIso, parseQuickAdd, type QuickAddCategory, type QuickAddResult } from '@/lib/quick-add'
+import { buildHistoryModel, type NoteHistoryRow } from '@/lib/quick-add-history'
 import { formatAmount } from '@/lib/currency'
 import { haptic } from '@/lib/haptics'
 import type { TransactionWithRelations, Wallet } from '@/types'
@@ -25,6 +26,8 @@ export function QuickAdd({ wallets, onSaved, onUndone }: QuickAddProps) {
   const [text, setText] = useState('')
   const [categories, setCategories] = useState<QuickAddCategory[]>([])
   const [categoriesFailed, setCategoriesFailed] = useState(false)
+  // null = the history is still loading; [] = loaded, nothing learned (or failed).
+  const [historyRows, setHistoryRows] = useState<NoteHistoryRow[] | null>(null)
   const [hint, setHint] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
@@ -44,14 +47,31 @@ export function QuickAdd({ wallets, onSaved, onUndone }: QuickAddProps) {
       .catch(() => {
         if (!cancelled) setCategoriesFailed(true)
       })
+    fetch('/api/transactions/note-history')
+      .then((r) => {
+        if (!r.ok) throw new Error('failed')
+        return r.json()
+      })
+      .then((d: unknown) => {
+        if (!cancelled) setHistoryRows(Array.isArray(d) ? d : [])
+      })
+      .catch(() => {
+        // Suggestions are optional — Quick add keeps working without them.
+        if (!cancelled) setHistoryRows([])
+      })
     return () => {
       cancelled = true
     }
   }, [])
 
+  const historyModel = useMemo(
+    () => (historyRows === null ? undefined : buildHistoryModel(historyRows)),
+    [historyRows]
+  )
+
   const parsed: QuickAddResult = useMemo(
-    () => parseQuickAdd(text, { wallets, categories }),
-    [text, wallets, categories]
+    () => parseQuickAdd(text, { wallets, categories, history: historyModel }),
+    [text, wallets, categories, historyModel]
   )
 
   const wallet = parsed.walletId ? wallets.find((w) => w.id === parsed.walletId) : undefined
@@ -63,6 +83,19 @@ export function QuickAdd({ wallets, onSaved, onUndone }: QuickAddProps) {
       ? 'Loading categories…'
       : 'Uncategorized'
 
+  // Fire-and-forget history reload after a save or undo — the input never
+  // blocks on it, and a failure just keeps the current model.
+  async function refreshHistory() {
+    try {
+      const res = await fetch('/api/transactions/note-history')
+      if (!res.ok) return
+      const d: unknown = await res.json()
+      if (Array.isArray(d)) setHistoryRows(d)
+    } catch {
+      // Best-effort only.
+    }
+  }
+
   async function undo(id: string) {
     try {
       const res = await fetch(`/api/transactions/${id}`, { method: 'DELETE' })
@@ -71,6 +104,7 @@ export function QuickAdd({ wallets, onSaved, onUndone }: QuickAddProps) {
         return
       }
       onUndone(id)
+      void refreshHistory()
     } catch {
       toast.error('Could not undo')
     }
@@ -78,6 +112,10 @@ export function QuickAdd({ wallets, onSaved, onUndone }: QuickAddProps) {
 
   async function submit() {
     if (inFlight.current) return
+    if (historyRows === null) {
+      setHint('Loading suggestions…')
+      return
+    }
     if (parsed.amount <= 0) {
       setHint('Type an amount first, e.g. 35k or 1.2tr')
       return
@@ -121,6 +159,7 @@ export function QuickAdd({ wallets, onSaved, onUndone }: QuickAddProps) {
       setText('')
       haptic()
       onSaved(tx)
+      void refreshHistory()
       const label = dateLabel(parsed.date)
       const when = label === 'Today' ? '' : ` · ${label}`
       toast.success(
