@@ -54,6 +54,18 @@ export async function POST(request: Request) {
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })
 
   const { labelIds, ...fields } = parsed.data
+
+  const wallet = await prisma.wallet.findFirst({ where: { id: fields.walletId, userId: user.id } })
+  if (!wallet) return NextResponse.json({ error: 'Wallet not found' }, { status: 400 })
+  const category = await prisma.category.findFirst({
+    where: { id: fields.categoryId, OR: [{ userId: user.id }, { userId: null }] },
+  })
+  if (!category) return NextResponse.json({ error: 'Category not found' }, { status: 400 })
+  if (fields.tripId) {
+    const trip = await prisma.trip.findFirst({ where: { id: fields.tripId, userId: user.id } })
+    if (!trip) return NextResponse.json({ error: 'Trip not found' }, { status: 400 })
+  }
+
   const labels = await ownedLabelIds(user.id, labelIds)
   const transaction = await prisma.transaction.create({
     data: {

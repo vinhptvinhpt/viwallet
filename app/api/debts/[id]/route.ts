@@ -48,19 +48,23 @@ export async function DELETE(_: Request, { params }: { params: Promise<{ id: str
   if (!debt) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
   const payments = await prisma.debtPayment.findMany({ where: { debtId: id } })
-  const walletUpdates: Array<{ id: string; currentBalance: number }> = []
+  // Several payments can share a wallet, so total them before writing.
+  const reversals = new Map<string, number>()
   for (const p of payments) {
     if (!p.walletId) continue
-    const w = await prisma.wallet.findUnique({ where: { id: p.walletId } })
-    if (!w) continue
-    const reversed = debt.direction === 'I_OWE'
-      ? w.currentBalance + p.amount
-      : w.currentBalance - p.amount
-    walletUpdates.push({ id: p.walletId, currentBalance: reversed })
+    const delta = debt.direction === 'I_OWE' ? p.amount : -p.amount
+    reversals.set(p.walletId, (reversals.get(p.walletId) ?? 0) + delta)
+  }
+
+  const walletUpdates: Array<{ id: string; increment: number }> = []
+  for (const [walletId, increment] of reversals) {
+    // Older payments may hold a wallet id that was never checked, so scope to the owner.
+    const w = await prisma.wallet.findFirst({ where: { id: walletId, userId: user.id } })
+    if (w) walletUpdates.push({ id: walletId, increment })
   }
 
   await prisma.$transaction([
-    ...walletUpdates.map(wu => prisma.wallet.update({ where: { id: wu.id }, data: { currentBalance: wu.currentBalance } })),
+    ...walletUpdates.map(wu => prisma.wallet.update({ where: { id: wu.id }, data: { currentBalance: { increment: wu.increment } } })),
     prisma.debtPayment.deleteMany({ where: { debtId: id } }),
     prisma.debt.delete({ where: { id } }),
   ])
