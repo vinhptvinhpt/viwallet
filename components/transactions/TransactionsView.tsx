@@ -11,6 +11,7 @@ import { FilterPanel } from '@/components/transactions/FilterPanel'
 import Skeleton from '@/components/ui/Skeleton'
 import EmptyState from '@/components/shared/EmptyState'
 import { formatAmount } from '@/lib/currency'
+import { placeTransaction } from '@/lib/txn-list'
 import {
   EMPTY_FILTERS, countActiveFilters, filtersToParams, periodLabel, shiftMonth, type TxFilters,
 } from '@/lib/txn-query'
@@ -113,17 +114,7 @@ export function TransactionsView({ initialTransactions, initialWallets }: Transa
   }
 
   function handleSave(tx: TransactionWithRelations) {
-    setTransactions(prev => {
-      if (prev.some(p => p.id === tx.id)) return prev.map(p => (p.id === tx.id ? tx : p))
-      // Insert in date order (desc) so a backdated entry lands in the correct day group.
-      const at = prev.findIndex(p => new Date(p.date).getTime() < new Date(tx.date).getTime())
-      if (at === -1) {
-        // Older than every loaded row while more pages exist: appending would
-        // shift loadMore's offset — leave the row for Load more to fetch.
-        return hasMore ? prev : [...prev, tx]
-      }
-      return [...prev.slice(0, at), tx, ...prev.slice(at)]
-    })
+    setTransactions(prev => placeTransaction(prev, tx, hasMore))
     refreshAfterWrite()
   }
 
