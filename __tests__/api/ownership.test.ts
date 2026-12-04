@@ -160,7 +160,10 @@ describe('DELETE /api/debts/[id]', () => {
 
     expect(res.status).toBe(200)
     expect(db.wallet.update).toHaveBeenCalledTimes(1)
-    expect(db.wallet.update).toHaveBeenCalledWith({ where: { id: MY_WALLET }, data: { currentBalance: 100200 } })
+    expect(db.wallet.update).toHaveBeenCalledWith({
+      where: { id: MY_WALLET },
+      data: { currentBalance: { increment: 200 } },
+    })
   })
 })
 
