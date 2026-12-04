@@ -1,10 +1,16 @@
 import Skeleton from '@/components/ui/Skeleton'
 
-// Mirrors DashboardView: wallet tile grid, balance card, hero card, recent list.
+// Mirrors DashboardView: quick add card, wallet tile grid, balance card, hero card, recent list.
 export default function DashboardLoading() {
   return (
     <div className="p-5 max-w-3xl mx-auto space-y-5" aria-busy="true" aria-live="polite">
       <span className="sr-only">Loading dashboard…</span>
+
+      {/* Quick add card */}
+      <div className="bg-surface rounded-[var(--radius-lg)] shadow-[var(--shadow-card)] p-3 space-y-1.5">
+        <Skeleton className="h-3 w-16" />
+        <Skeleton className="h-9 w-full" />
+      </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
         {[...Array(3)].map((_, i) => (

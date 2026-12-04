@@ -1,11 +1,12 @@
 'use client'
-import { useState } from 'react'
+import { useRouter } from 'next/navigation'
 import dynamic from 'next/dynamic'
 import { formatAmount } from '@/lib/currency'
 import AnimatedNumber from '@/components/motion/AnimatedNumber'
 import Skeleton from '@/components/ui/Skeleton'
 import IconTile from '@/components/shared/IconTile'
 import { getCategoryIcon } from '@/components/shared/categoryIcon'
+import { QuickAdd } from '@/components/transactions/QuickAdd'
 import { Banknote, CreditCard, Landmark, Smartphone, type LucideIcon } from 'lucide-react'
 import type { Wallet, BudgetWithSpent, TransactionWithRelations } from '@/types'
 
@@ -76,11 +77,14 @@ export function DashboardView({
   initialTransactions,
   initialSummary,
 }: DashboardViewProps) {
-  const [wallets] = useState<Wallet[]>(initialWallets)
-  const [budgets] = useState<BudgetWithSpent[]>(initialBudgets)
-  const [transactions] = useState<TransactionWithRelations[]>(initialTransactions)
-  const [summary] = useState<ReportSummary | null>(initialSummary)
-  const [loading] = useState(false) // Render immediately with 0ms skeleton delay!
+  const router = useRouter()
+  // Read the props directly (no useState copies): after a quick add or undo we
+  // call router.refresh(), and stale state copies would ignore the fresh props.
+  const wallets = initialWallets
+  const budgets = initialBudgets
+  const transactions = initialTransactions
+  const summary = initialSummary
+  const loading = false // Render immediately with 0ms skeleton delay!
   const currency = 'VND'
 
   const counted = wallets.filter(w => !w.excludeFromTotal)
@@ -112,6 +116,13 @@ export function DashboardView({
 
   return (
     <div className="p-5 max-w-3xl mx-auto space-y-5">
+      {/* ── Quick add ── */}
+      <QuickAdd
+        wallets={wallets}
+        onSaved={() => router.refresh()}
+        onUndone={() => router.refresh()}
+      />
+
       {/* ── Wallets overview ── */}
       <WalletGrid wallets={orderedWallets} />
 

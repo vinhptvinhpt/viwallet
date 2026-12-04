@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import { motion, AnimatePresence } from 'motion/react'
 import { TransactionRow } from '@/components/transactions/TransactionRow'
 import { TransactionModal } from '@/components/transactions/TransactionModal'
+import { QuickAdd } from '@/components/transactions/QuickAdd'
 import { FilterPanel } from '@/components/transactions/FilterPanel'
 import Skeleton from '@/components/ui/Skeleton'
 import EmptyState from '@/components/shared/EmptyState'
@@ -112,9 +113,17 @@ export function TransactionsView({ initialTransactions, initialWallets }: Transa
   }
 
   function handleSave(tx: TransactionWithRelations) {
-    setTransactions(prev =>
-      prev.some(p => p.id === tx.id) ? prev.map(p => (p.id === tx.id ? tx : p)) : [tx, ...prev]
-    )
+    setTransactions(prev => {
+      if (prev.some(p => p.id === tx.id)) return prev.map(p => (p.id === tx.id ? tx : p))
+      // Insert in date order (desc) so a backdated entry lands in the correct day group.
+      const at = prev.findIndex(p => new Date(p.date).getTime() < new Date(tx.date).getTime())
+      if (at === -1) {
+        // Older than every loaded row while more pages exist: appending would
+        // shift loadMore's offset — leave the row for Load more to fetch.
+        return hasMore ? prev : [...prev, tx]
+      }
+      return [...prev.slice(0, at), tx, ...prev.slice(at)]
+    })
     refreshAfterWrite()
   }
 
@@ -176,6 +185,10 @@ export function TransactionsView({ initialTransactions, initialWallets }: Transa
 
       <div className="min-w-0">
         <h1 className="text-2xl font-bold text-text-primary mb-4">Transactions</h1>
+
+        <div className="mb-3">
+          <QuickAdd wallets={wallets} onSaved={handleSave} onUndone={handleDelete} />
+        </div>
 
         <div className="flex gap-2 mb-3">
           <div className="relative flex-1">

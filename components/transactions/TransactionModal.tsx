@@ -14,6 +14,7 @@ import PillToggle from '@/components/ui/PillToggle'
 import { createClient } from '@/lib/supabase/client'
 import { validateReceiptFiles } from '@/lib/attachments'
 import { haptic } from '@/lib/haptics'
+import { dateToIso } from '@/lib/quick-add'
 import type { Wallet, TransactionWithRelations, LabelRef } from '@/types'
 
 interface TransactionModalProps {
@@ -39,11 +40,6 @@ const fieldClass =
   'w-full bg-surface-2 border border-hairline rounded-[var(--radius-md)] px-3 py-2 text-sm text-text-primary outline-none focus:border-primary'
 
 const today = () => format(new Date(), 'yyyy-MM-dd')
-
-// Today keeps the current time so same-day entries stay in order; other days use local noon.
-function dateToIso(day: string) {
-  return day === today() ? new Date().toISOString() : new Date(`${day}T12:00:00`).toISOString()
-}
 
 function useIsDesktop() {
   const query = '(min-width: 640px)'
