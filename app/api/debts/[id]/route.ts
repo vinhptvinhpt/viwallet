@@ -51,7 +51,8 @@ export async function DELETE(_: Request, { params }: { params: Promise<{ id: str
   const walletUpdates: Array<{ id: string; currentBalance: number }> = []
   for (const p of payments) {
     if (!p.walletId) continue
-    const w = await prisma.wallet.findUnique({ where: { id: p.walletId } })
+    // Older payments may hold a wallet id that was never checked, so scope to the owner.
+    const w = await prisma.wallet.findFirst({ where: { id: p.walletId, userId: user.id } })
     if (!w) continue
     const reversed = debt.direction === 'I_OWE'
       ? w.currentBalance + p.amount

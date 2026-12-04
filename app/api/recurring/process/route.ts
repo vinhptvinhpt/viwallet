@@ -27,6 +27,14 @@ export async function POST(request: Request) {
   for (const rule of dueRules) {
     const template = rule.template as any
 
+    // The template is free-form JSON: only use ids the rule's owner may use.
+    if (!template.walletId || !template.categoryId) continue
+    const wallet = await prisma.wallet.findFirst({ where: { id: template.walletId, userId: rule.userId } })
+    const category = await prisma.category.findFirst({
+      where: { id: template.categoryId, OR: [{ userId: rule.userId }, { userId: null }] },
+    })
+    if (!wallet || !category) continue
+
     await prisma.transaction.create({
       data: {
         userId: rule.userId,
