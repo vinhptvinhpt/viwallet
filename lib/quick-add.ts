@@ -126,25 +126,15 @@ function findDate(tokens: string[], now: Date): (SpanMatch & { day: string }) | 
     const day = parseInt(m[1], 10)
     const month = parseInt(m[3], 10)
     const typedYear = m[4]
-    const build = (year: number): string | null => {
-      if (month < 1 || month > 12 || day < 1 || day > daysInMonth(year, month)) return null
-      return format(new Date(year, month - 1, day), 'yyyy-MM-dd')
-    }
-    let year = typedYear
+    // dd/mm without a year is the current year, even if that day is still ahead.
+    const year = typedYear
       ? typedYear.length === 2 ? 2000 + parseInt(typedYear, 10) : parseInt(typedYear, 10)
       : now.getFullYear()
-    let built = build(year)
-    if (built === null) continue // e.g. 31/2 — invalid, stays in the note
-    if (!typedYear) {
-      // dd/mm without a year that lands in the future means last year.
-      const endOfDay = new Date(year, month - 1, day, 23, 59, 59, 999)
-      if (endOfDay.getTime() > now.getTime()) {
-        year -= 1
-        built = build(year)
-        if (built === null) continue
-      }
-    }
-    return { start: i, end: i + 1, day: built }
+    // e.g. 31/2 — invalid, stays in the note
+    if (month < 1 || month > 12 || day < 1 || day > daysInMonth(year, month)) continue
+    // "ngày 08/12": the word before the date belongs to it, not to the note.
+    const start = i > 0 && wordMatchesKeyword(tokens[i - 1], 'ngày') ? i - 1 : i
+    return { start, end: i + 1, day: format(new Date(year, month - 1, day), 'yyyy-MM-dd') }
   }
   return null
 }

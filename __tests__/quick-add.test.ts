@@ -123,9 +123,22 @@ describe('parseQuickAdd — dates', () => {
     ['3-12', '2026-12-03'],
     ['25/11/2026', '2026-11-25'],
     ['25-11-2026', '2026-11-25'],
-    ['5/12', '2025-12-05'], // dd/mm without a year in the future means last year
+    // dd/mm without a year is always the current year, today and later included.
+    ['4/12', TODAY],
+    ['04/12', TODAY],
+    ['08/12', '2026-12-08'],
+    ['25/12', '2026-12-25'],
+    ['08/01', '2026-01-08'],
+    ['08/12/2025', '2025-12-08'],
+    ['ngày 08/12', '2026-12-08'],
+    ['ngay 08/12', '2026-12-08'],
   ])('%s → %s', (input, day) => {
     expect(parse(input).date).toBe(day)
+  })
+
+  it('drops "ngày" written before a date, but keeps it elsewhere', () => {
+    expect(parse('35k cafe ngày 08/12').note).toBe('cafe')
+    expect(parse('35k cơm ngày lễ').note).toBe('cơm ngày lễ')
   })
 
   it('defaults to today', () => {
