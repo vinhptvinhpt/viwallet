@@ -56,3 +56,23 @@ describe('deposits', () => {
     expect(daysUntil('2027-01-02', dayAt('2026-12-20'))).toBe(13)
   })
 })
+
+describe('bank matching', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { findBank, bankChoices } = require('@/components/deposits/types')
+  const wallets = [
+    { id: '1', name: 'Cash', color: '#0f0', type: 'CASH', purpose: 'SPENDING' },
+    { id: '2', name: 'ABBank', color: '#00897B', type: 'BANK', purpose: 'SAVINGS' },
+    { id: '3', name: 'Đông Á', color: '#123456', type: 'BANK', purpose: 'SPENDING' },
+  ]
+  it('matches names ignoring case, spaces and accents', () => {
+    expect(findBank(wallets, 'Abbank')?.id).toBe('2')
+    expect(findBank(wallets, ' AB Bank ')?.id).toBe('2')
+    expect(findBank(wallets, 'dong a')?.id).toBe('3')
+    expect(findBank(wallets, 'Cake')).toBeNull()
+    expect(findBank(wallets, '')).toBeNull()
+  })
+  it('lists savings wallets, then banks, then the rest', () => {
+    expect(bankChoices(wallets).map((w: { id: string }) => w.id)).toEqual(['2', '3', '1'])
+  })
+})

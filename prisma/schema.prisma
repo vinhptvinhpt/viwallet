@@ -63,6 +63,7 @@ model Wallet {
   transactions     Transaction[]
   transfersFrom    Transfer[]    @relation("TransfersFrom")
   transfersTo      Transfer[]    @relation("TransfersTo")
+  termDeposits     TermDeposit[]
 }
 
 enum WalletPurpose {
@@ -428,6 +429,9 @@ model ActivityLog {
 model TermDeposit {
   id           String        @id @default(uuid())
   userId       String
+  /// The wallet that stands for the bank (Settings > Wallets): its name and colour are shown.
+  walletId     String?
+  /// Bank name, copied from the wallet when saved.
   bank         String
   name         String
   principal    Float
@@ -444,8 +448,10 @@ model TermDeposit {
   closedAt     DateTime?
   createdAt    DateTime      @default(now())
   user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  wallet       Wallet?       @relation(fields: [walletId], references: [id], onDelete: SetNull)
 
   @@index([userId, status])
+  @@index([walletId])
 }
 
 enum DepositStatus {

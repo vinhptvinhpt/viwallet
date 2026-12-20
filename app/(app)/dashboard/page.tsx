@@ -14,7 +14,7 @@ export default async function DashboardPage() {
   const monthStart = startOfMonth(now)
   const monthEnd = endOfMonth(now)
 
-  const [rawWallets, rawBudgets, rawTransactions, monthTxs] = await Promise.all([
+  const [rawWallets, rawBudgets, rawTransactions, monthTxs, maturing] = await Promise.all([
     prisma.wallet.findMany({
       where: { userId: user.id, archived: false },
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
@@ -32,6 +32,16 @@ export default async function DashboardPage() {
     prisma.transaction.findMany({
       where: { userId: user.id, date: { gte: monthStart, lte: monthEnd } },
       include: { category: { select: { name: true, icon: true, color: true } } },
+    }),
+    // Next deposits to mature (overdue ones first): one indexed query, run with the others.
+    prisma.termDeposit.findMany({
+      where: { userId: user.id, status: 'ACTIVE' },
+      orderBy: { maturityDate: 'asc' },
+      take: 3,
+      select: {
+        id: true, bank: true, name: true, principal: true, currency: true, rate: true, termMonths: true,
+        interest: true, startDate: true, maturityDate: true, wallet: { select: { name: true, color: true } },
+      },
     }),
   ])
 
@@ -71,6 +81,8 @@ export default async function DashboardPage() {
       initialBudgets={JSON.parse(JSON.stringify(rawBudgetsWithSpent))}
       initialTransactions={JSON.parse(JSON.stringify(rawTransactions))}
       initialSummary={initialSummary}
+      maturingDeposits={JSON.parse(JSON.stringify(maturing))}
+      maturingAsOf={now.toISOString()}
     />
   )
 }

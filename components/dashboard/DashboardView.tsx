@@ -7,6 +7,7 @@ import Skeleton from '@/components/ui/Skeleton'
 import IconTile from '@/components/shared/IconTile'
 import { getCategoryIcon } from '@/components/shared/categoryIcon'
 import { QuickAdd } from '@/components/transactions/QuickAdd'
+import { MaturingDeposits, type MaturingDeposit } from '@/components/dashboard/MaturingDeposits'
 import { Banknote, CreditCard, Landmark, Smartphone, type LucideIcon } from 'lucide-react'
 import type { Wallet, BudgetWithSpent, TransactionWithRelations } from '@/types'
 
@@ -69,6 +70,9 @@ export interface DashboardViewProps {
   initialBudgets: BudgetWithSpent[]
   initialTransactions: TransactionWithRelations[]
   initialSummary: ReportSummary | null
+  maturingDeposits?: MaturingDeposit[]
+  /** Server time the widget is computed at, so server and client render the same. */
+  maturingAsOf?: string
 }
 
 export function DashboardView({
@@ -76,6 +80,8 @@ export function DashboardView({
   initialBudgets,
   initialTransactions,
   initialSummary,
+  maturingDeposits = [],
+  maturingAsOf,
 }: DashboardViewProps) {
   const router = useRouter()
   // Read the props directly (no useState copies): after a quick add or undo we
@@ -233,6 +239,9 @@ export function DashboardView({
           </div>
         )}
       </div>
+
+      {/* ── Deposits maturing next ── */}
+      <MaturingDeposits deposits={maturingDeposits} now={new Date(maturingAsOf ?? Date.now())} />
 
       {/* ── Recent Transactions ── */}
       <div className="rise-in" style={{ animationDelay: '120ms' }}>

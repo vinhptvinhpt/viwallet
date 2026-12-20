@@ -11,12 +11,8 @@ import { formatAmount } from '@/lib/currency'
 import { daysUntil, interestOf, progressOf, summarize } from '@/lib/deposits'
 import { DepositSheet, type DepositDraft } from '@/components/deposits/DepositSheet'
 import { ImportSheet } from '@/components/deposits/ImportSheet'
-import type { Deposit } from '@/components/deposits/types'
+import type { BankWallet, Deposit } from '@/components/deposits/types'
 
-const BANK_COLORS = [
-  'var(--color-primary)', 'var(--color-cat-mint)', 'var(--color-cat-amber)',
-  'var(--color-cat-coral)', 'var(--color-cat-purple)', 'var(--color-text-secondary)',
-]
 const vnd = (n: number) => formatAmount(Math.round(n), 'VND')
 const dmy = (d: string) => format(new Date(d), 'dd/MM/yyyy')
 
@@ -77,6 +73,7 @@ function DepositRow({ d, color, now, onClick }: { d: Deposit; color: string; now
 
 export default function DepositsPage() {
   const [deposits, setDeposits] = useState<Deposit[]>([])
+  const [wallets, setWallets] = useState<BankWallet[]>([])
   const [loading, setLoading] = useState(true)
   const [tab, setTab] = useState<'ACTIVE' | 'CLOSED'>('ACTIVE')
   const [bankFilter, setBankFilter] = useState<string | null>(null)
@@ -89,19 +86,24 @@ export default function DepositsPage() {
 
   useEffect(() => {
     fetch('/api/deposits')
-      .then(r => (r.ok ? r.json() : []))
-      .then(data => setDeposits(Array.isArray(data) ? data : []))
+      .then(r => (r.ok ? r.json() : null))
+      .then(data => {
+        setDeposits(Array.isArray(data?.deposits) ? data.deposits : [])
+        setWallets(Array.isArray(data?.wallets) ? data.wallets : [])
+      })
       .catch(() => {})
       .finally(() => setLoading(false))
   }, [])
 
   const summary = useMemo(() => summarize(deposits, now), [deposits, now])
   const banks = useMemo(() => [...new Set(deposits.map(d => d.bank))].sort(), [deposits])
+  // Each bank shows in its wallet's colour from Settings > Wallets.
   const colorOf = useMemo(() => {
-    const order = [...summary.byBank.map(b => b.bank), ...banks.filter(b => !summary.byBank.some(x => x.bank === b))]
-    const map = new Map(order.map((b, i) => [b, BANK_COLORS[i % BANK_COLORS.length]]))
-    return (b: string) => map.get(b) ?? BANK_COLORS[0]
-  }, [summary.byBank, banks])
+    const map = new Map<string, string>()
+    for (const w of wallets) map.set(w.name, w.color)
+    for (const d of deposits) if (d.wallet) map.set(d.bank, d.wallet.color)
+    return (bank: string) => map.get(bank) ?? 'var(--color-text-secondary)'
+  }, [wallets, deposits])
 
   const counts = { ACTIVE: summary.count, CLOSED: deposits.length - summary.count }
   const list = deposits
@@ -118,7 +120,7 @@ export default function DepositsPage() {
     setFormOpen(false)
     setRenewing(d)
     setEditing(null)
-    setDraft({ bank: d.bank, name: d.name, principal: d.principal + interestOf(d), rate: d.rate, termMonths: d.termMonths, startDate: d.maturityDate })
+    setDraft({ walletId: d.walletId, name: d.name, principal: d.principal + interestOf(d), rate: d.rate, termMonths: d.termMonths, startDate: d.maturityDate })
     setTimeout(() => setFormOpen(true), 180)
   }
 
@@ -267,12 +269,12 @@ export default function DepositsPage() {
         onClose={() => { setFormOpen(false); setRenewing(null) }}
         deposit={editing}
         draft={draft}
-        banks={banks}
+        wallets={wallets}
         onSaved={handleSaved}
         onDeleted={id => setDeposits(prev => prev.filter(d => d.id !== id))}
         onRenew={startRenew}
       />
-      <ImportSheet open={importOpen} onClose={() => setImportOpen(false)} onImported={items => setDeposits(prev => [...prev, ...items])} />
+      <ImportSheet open={importOpen} wallets={wallets} onClose={() => setImportOpen(false)} onImported={items => setDeposits(prev => [...prev, ...items])} />
     </div>
   )
 }

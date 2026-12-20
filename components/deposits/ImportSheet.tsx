@@ -3,17 +3,29 @@ import { useEffect, useMemo, useState } from 'react'
 import { format } from 'date-fns'
 import { Button } from '@/components/ui/button'
 import { formatAmount } from '@/lib/currency'
-import { interestOf, parseDepositTable } from '@/lib/deposits'
+import { interestOf, parseDepositTable, type ParsedDeposit } from '@/lib/deposits'
 import { BottomSheet } from '@/components/shared/BottomSheet'
-import type { Deposit } from './types'
+import { findBank, type BankWallet, type Deposit } from './types'
 
 export function ImportSheet({
-  open, onClose, onImported,
-}: { open: boolean; onClose: () => void; onImported: (d: Deposit[]) => void }) {
+  open, onClose, onImported, wallets,
+}: { open: boolean; onClose: () => void; onImported: (d: Deposit[]) => void; wallets: BankWallet[] }) {
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const { rows, errors } = useMemo(() => parseDepositTable(text), [text])
+  // A row counts only if its bank is one of the user's wallets.
+  const { rows, errors } = useMemo(() => {
+    const parsed = parseDepositTable(text)
+    const rows: (ParsedDeposit & { walletId: string; color: string })[] = []
+    const errors = [...parsed.errors]
+    parsed.rows.forEach((r, i) => {
+      const w = findBank(wallets, r.bank)
+      if (w) rows.push({ ...r, bank: w.name, walletId: w.id, color: w.color })
+      else errors.push({ line: parsed.lines[i], reason: `Unknown bank "${r.bank}": add it in Settings → Wallets, or use one of: ${wallets.map(x => x.name).join(', ')}` })
+    })
+    errors.sort((a, b) => a.line - b.line)
+    return { rows, errors }
+  }, [text, wallets])
 
   useEffect(() => { if (open) { setText(''); setError('') } }, [open])
 
@@ -24,7 +36,7 @@ export function ImportSheet({
       const res = await fetch('/api/deposits', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ items: rows.map(r => ({ ...r, currency: 'VND' })) }),
+        body: JSON.stringify({ items: rows.map(({ bank: _bank, color: _color, ...r }) => ({ ...r, currency: 'VND' })) }),
       })
       if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? 'Import failed')
       onImported(await res.json())
@@ -39,7 +51,7 @@ export function ImportSheet({
   return (
     <BottomSheet open={open} onClose={onClose} title="Import from a spreadsheet">
       <p className="mb-2 text-xs text-text-secondary">
-        Copy the rows from Excel or Google Sheets and paste them here. Columns in order:
+        Copy the rows from Excel or Google Sheets and paste them here. The bank must be one of your wallets. Columns in order:
         <span className="font-medium text-text-primary"> Bank · Name · Start · Maturity · Amount · Rate % · Term (months) · Interest</span>.
         Dates as dd/mm/yyyy; one of the two dates is enough. Header and total rows are skipped.
       </p>
@@ -66,7 +78,7 @@ export function ImportSheet({
             <tbody className="tabular-nums">
               {rows.map((r, i) => (
                 <tr key={i} className="border-t border-hairline">
-                  <td className="px-2 py-1.5"><span className="font-medium text-text-primary">{r.bank}</span> <span className="text-text-secondary">{r.name}</span></td>
+                  <td className="px-2 py-1.5"><span className="inline-flex items-center gap-1 font-medium text-text-primary"><span className="h-2 w-2 rounded-full" style={{ background: r.color }} />{r.bank}</span> <span className="text-text-secondary">{r.name}</span></td>
                   <td className="px-2 py-1.5 text-right">{formatAmount(r.principal, 'VND')}</td>
                   <td className="px-2 py-1.5 text-right">{r.rate}% · {r.termMonths}m</td>
                   <td className="px-2 py-1.5 text-right">{format(new Date(r.maturityDate), 'dd/MM/yy')}</td>

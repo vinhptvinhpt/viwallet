@@ -140,6 +140,8 @@ function validDate(y: number, mo: number, d: number) {
 
 export function parseDepositTable(text: string) {
   const rows: ParsedDeposit[] = []
+  /** Source line (1-based) of each row, for error messages added later. */
+  const lines: number[] = []
   const errors: { line: number; reason: string }[] = []
   text.split(/\r?\n/).forEach((raw, i) => {
     if (!raw.trim()) return
@@ -162,6 +164,7 @@ export function parseDepositTable(text: string) {
     if (!dates) return void errors.push({ line, reason: 'Needs a start or maturity date' })
     const given = interest ? parseMoney(interest) : null
     const computed = expectedInterest(principal, r, months)
+    lines.push(line)
     rows.push({
       bank,
       name: name || `${months} months`,
@@ -174,5 +177,5 @@ export function parseDepositTable(text: string) {
       interest: given !== null && Math.abs(given - computed) > 100 ? given : null,
     })
   })
-  return { rows, errors }
+  return { rows, errors, lines }
 }

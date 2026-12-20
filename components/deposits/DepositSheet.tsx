@@ -6,9 +6,10 @@ import { AmountInput } from '@/components/shared/AmountInput'
 import { formatAmount } from '@/lib/currency'
 import { addMonths, dayAt, expectedInterest, interestOf, isoDay } from '@/lib/deposits'
 import { BottomSheet } from '@/components/shared/BottomSheet'
-import type { Deposit } from './types'
+import Link from 'next/link'
+import { bankChoices, type BankWallet, type Deposit } from './types'
 
-export type DepositDraft = Partial<Pick<Deposit, 'bank' | 'name' | 'principal' | 'rate' | 'termMonths' | 'startDate' | 'note'>>
+export type DepositDraft = Partial<Pick<Deposit, 'walletId' | 'name' | 'principal' | 'rate' | 'termMonths' | 'startDate' | 'note'>>
 
 const field = 'bg-surface-2 border-hairline'
 const Label = ({ htmlFor, children }: { htmlFor: string; children: React.ReactNode }) => (
@@ -16,7 +17,7 @@ const Label = ({ htmlFor, children }: { htmlFor: string; children: React.ReactNo
 )
 
 export function DepositSheet({
-  open, onClose, deposit, draft, banks, onSaved, onDeleted, onRenew,
+  open, onClose, deposit, draft, wallets, onSaved, onDeleted, onRenew,
 }: {
   open: boolean
   onClose: () => void
@@ -24,12 +25,13 @@ export function DepositSheet({
   deposit?: Deposit | null
   /** Prefill for a new deposit (renewal). */
   draft?: DepositDraft | null
-  banks: string[]
+  /** The user's wallets: the only banks a deposit can be in. */
+  wallets: BankWallet[]
   onSaved: (d: Deposit, replaced?: boolean) => void
   onDeleted: (id: string) => void
   onRenew: (d: Deposit) => void
 }) {
-  const [bank, setBank] = useState('')
+  const [walletId, setWalletId] = useState<string | null>(null)
   const [name, setName] = useState('')
   const [principal, setPrincipal] = useState(0)
   const [rate, setRate] = useState('')
@@ -46,7 +48,7 @@ export function DepositSheet({
   useEffect(() => {
     if (!open) return
     const src = deposit ?? draft ?? {}
-    setBank(src.bank ?? '')
+    setWalletId(src.walletId ?? (wallets.length === 1 ? wallets[0].id : null))
     setName(src.name ?? '')
     setPrincipal(src.principal ?? 0)
     setRate(src.rate != null ? String(src.rate) : '')
@@ -58,11 +60,13 @@ export function DepositSheet({
     setInterestTouched(deposit?.interest != null)
     setNote(src.note ?? '')
     setError('')
-  }, [open, deposit, draft])
+  }, [open, deposit, draft]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const r = Number(rate.replace(',', '.'))
   const months = Number(term)
-  const valid = bank.trim() && name.trim() && principal > 0 && r > 0 && r < 100 && Number.isInteger(months) && months >= 1 && months <= 120 && start
+  const choices = bankChoices(wallets)
+  const bankOk = !!walletId && wallets.some(w => w.id === walletId)
+  const valid = bankOk && name.trim() && principal > 0 && r > 0 && r < 100 && Number.isInteger(months) && months >= 1 && months <= 120 && start
 
   // Maturity follows start + term until the user sets it; interest follows the formula until edited.
   const autoMaturity = start && months > 0 ? isoDay(addMonths(dayAt(start), months)) : ''
@@ -76,7 +80,7 @@ export function DepositSheet({
     setBusy(true)
     setError('')
     const payload = {
-      bank: bank.trim(), name: name.trim(), principal, rate: r, termMonths: months,
+      walletId, name: name.trim(), principal, rate: r, termMonths: months,
       startDate: start, maturityDate: effMaturity,
       interest: interestTouched && interest !== formula ? interest : null,
       note: note.trim() || null,
@@ -117,16 +121,41 @@ export function DepositSheet({
 
   return (
     <BottomSheet open={open} onClose={onClose} title={deposit ? 'Edit deposit' : draft ? 'Renew deposit' : 'New deposit'}>
-      <div className="grid grid-cols-2 gap-3">
-        <div>
-          <Label htmlFor="dep-bank">Bank</Label>
-          <Input id="dep-bank" list="dep-banks" value={bank} onChange={e => setBank(e.target.value)} placeholder="Bank name" className={field} />
-          <datalist id="dep-banks">{banks.map(b => <option key={b} value={b} />)}</datalist>
+      <p className="mb-1.5 text-xs text-text-secondary" id="dep-bank">Bank</p>
+      {choices.length === 0 ? (
+        <p className="rounded-[var(--radius-md)] border border-dashed border-hairline p-3 text-sm text-text-secondary">
+          Add your banks as wallets first in <Link href="/settings/wallets" className="font-medium text-primary">Settings → Wallets</Link>.
+        </p>
+      ) : (
+        <div role="radiogroup" aria-labelledby="dep-bank" className="flex flex-wrap gap-1.5">
+          {choices.map(w => {
+            const on = w.id === walletId
+            return (
+              <button
+                key={w.id}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                onClick={() => setWalletId(w.id)}
+                className={`flex items-center gap-1.5 rounded-[var(--radius-pill)] border px-3 py-1.5 text-sm font-medium transition-colors ${
+                  on ? 'text-white' : 'border-hairline text-text-secondary hover:text-text-primary'
+                }`}
+                style={on ? { background: w.color, borderColor: w.color } : undefined}
+              >
+                <span className="h-2 w-2 rounded-full" style={{ background: on ? '#fff' : w.color }} />
+                {w.name}
+              </button>
+            )
+          })}
         </div>
-        <div>
-          <Label htmlFor="dep-name">Name</Label>
-          <Input id="dep-name" value={name} onChange={e => setName(e.target.value)} placeholder="6 tháng" className={field} />
-        </div>
+      )}
+      {deposit && !deposit.walletId && !walletId && (
+        <p className="mt-1 text-xs text-[var(--color-cat-amber)]">"{deposit.bank}" is not one of your wallets: pick its bank above.</p>
+      )}
+
+      <div className="mt-3">
+        <Label htmlFor="dep-name">Name</Label>
+        <Input id="dep-name" value={name} onChange={e => setName(e.target.value)} placeholder="6 tháng" className={field} />
       </div>
 
       <div className="mt-3">

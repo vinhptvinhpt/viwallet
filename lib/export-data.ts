@@ -90,7 +90,11 @@ const LOADERS: Record<ExportPart, Loader> = {
   },
 
   async deposits({ userId, tz }) {
-    const rows = await prisma.termDeposit.findMany({ where: { userId }, orderBy: [{ status: 'asc' }, { maturityDate: 'asc' }] })
+    const rows = await prisma.termDeposit.findMany({
+      where: { userId },
+      orderBy: [{ status: 'asc' }, { maturityDate: 'asc' }],
+      include: { wallet: { select: { name: true } } },
+    })
     return [sheet('Deposits', [
       { header: 'Bank', width: 14 },
       { header: 'Name', width: 20 },
@@ -108,7 +112,7 @@ const LOADERS: Record<ExportPart, Loader> = {
     ], rows.map(d => {
       const interest = interestOf(d)
       return [
-        d.bank, d.name, d.startDate, d.maturityDate, money(d.principal, d.currency), d.rate, d.termMonths,
+        d.wallet?.name ?? d.bank, d.name, d.startDate, d.maturityDate, money(d.principal, d.currency), d.rate, d.termMonths,
         money(interest, d.currency), money(d.principal + interest, d.currency), d.currency,
         d.status === 'ACTIVE' ? 'Active' : 'Settled', localDay(d.closedAt, tz), d.note,
       ]
