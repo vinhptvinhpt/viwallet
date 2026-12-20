@@ -14,6 +14,7 @@ import AnimatedNumber from '@/components/motion/AnimatedNumber'
 import { getCategoryIcon } from '@/components/shared/categoryIcon'
 import { compactAmount, fullAmount } from '@/components/reports/format'
 import type { Slice } from '@/components/reports/ReportCharts'
+import { NetWorthCard } from '@/components/reports/NetWorthCard'
 
 const chart = (name: 'CashFlowChart' | 'BalanceChart' | 'CategoryDonut' | 'WeekdayChart', h: string) =>
   dynamic(() => import('@/components/reports/ReportCharts').then(m => ({ default: m[name] as React.ComponentType<any> })), {
@@ -261,6 +262,8 @@ export default function ReportsPage() {
       </div>
 
       {error && <p className="text-sm text-danger">Could not load the report. Check your connection and try again.</p>}
+
+      <NetWorthCard from={range.from} to={range.to} walletIds={walletIds} />
 
       {!report ? (
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">

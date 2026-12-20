@@ -136,6 +136,23 @@ const LOADERS: Record<ExportPart, Loader> = {
     ]))]
   },
 
+  async balances({ userId }) {
+    const rows = await prisma.balanceSnapshot.findMany({
+      where: { userId },
+      orderBy: [{ date: 'desc' }, { amount: 'desc' }],
+      select: { date: true, label: true, amount: true, currency: true, source: true, wallet: { select: { name: true } } },
+    })
+    return [sheet('Balance history', [
+      { header: 'Date', kind: 'date' },
+      { header: 'Account', width: 18 },
+      { header: 'Balance', kind: 'money2' },
+      { header: 'Currency', width: 9 },
+      { header: 'Recorded', width: 11 },
+    ], rows.map(r => [
+      r.date, r.wallet?.name ?? r.label, money(r.amount, r.currency), r.currency, r.source === 'IMPORT' ? 'Imported' : 'Daily',
+    ]))]
+  },
+
   async debts({ userId, tz }) {
     const rows = await prisma.debt.findMany({
       where: { userId },

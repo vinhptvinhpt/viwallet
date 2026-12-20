@@ -186,3 +186,61 @@ export function WeekdayChart({ data }: { data: { day: number; total: number; ave
     </ResponsiveContainer>
   )
 }
+
+export interface NetWorthSeries {
+  accounts: { key: string; name: string; color: string; latest: number }[]
+  points: { t: number; total: number; values: Record<string, number> }[]
+}
+
+/** Net worth over time: one stacked area per account (largest at the bottom), on a time axis. */
+export function NetWorthChart({ data, hidden }: { data: NetWorthSeries; hidden: string[] }) {
+  const shown = data.accounts.filter(a => !hidden.includes(a.key))
+  const rows = data.points.map(p => {
+    const row: Record<string, number> = { t: p.t, total: 0 }
+    for (const a of shown) {
+      row[a.key] = p.values[a.key] ?? 0
+      row.total += row[a.key]
+    }
+    return row
+  })
+  const spanDays = rows.length > 1 ? (rows[rows.length - 1].t - rows[0].t) / 86_400_000 : 0
+  const tick = (t: number) => format(new Date(t), spanDays > 400 ? 'MMM yy' : 'd MMM')
+  return (
+    <ResponsiveContainer width="100%" height={260}>
+      <AreaChart data={rows} margin={{ top: 8, right: 4, left: 0, bottom: 0 }}>
+        <CartesianGrid vertical={false} stroke="var(--color-border-hairline)" />
+        <XAxis dataKey="t" type="number" scale="time" domain={['dataMin', 'dataMax']} tickFormatter={tick} tick={AXIS} tickLine={false} axisLine={false} minTickGap={24} />
+        <YAxis tickFormatter={compactAmount} tick={AXIS} tickLine={false} axisLine={false} width={44} />
+        <Tooltip
+          cursor={{ stroke: 'var(--color-text-secondary)', strokeDasharray: '3 3' }}
+          content={({ active, payload }) => {
+            if (!active || !payload?.length) return null
+            const row = payload[0].payload as Record<string, number>
+            return (
+              <TipBox
+                title={`${format(new Date(row.t), 'EEE, d MMM yyyy')} · ${fullAmount(row.total)}`}
+                rows={shown.filter(a => row[a.key]).map(a => ({ label: a.name, value: row[a.key], color: a.color }))}
+              />
+            )
+          }}
+        />
+        {shown.map(a => (
+          <Area
+            key={a.key}
+            dataKey={a.key}
+            name={a.name}
+            stackId="nw"
+            type="stepAfter"
+            stroke={a.color}
+            strokeWidth={1}
+            fill={a.color}
+            fillOpacity={0.55}
+            dot={false}
+            activeDot={false}
+            {...ANIM}
+          />
+        ))}
+      </AreaChart>
+    </ResponsiveContainer>
+  )
+}

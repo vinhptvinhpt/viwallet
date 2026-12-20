@@ -4,6 +4,10 @@
     {
       "path": "/api/recurring/process",
       "schedule": "0 6 * * *"
+    },
+    {
+      "path": "/api/snapshots/daily",
+      "schedule": "50 16 * * *"
     }
   ]
 }

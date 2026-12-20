@@ -30,6 +30,7 @@ model User {
   recordedSettlements Settlement[]
   labels              Label[]
   termDeposits        TermDeposit[]
+  balanceSnapshots    BalanceSnapshot[]
 }
 
 model Label {
@@ -64,6 +65,7 @@ model Wallet {
   transfersFrom    Transfer[]    @relation("TransfersFrom")
   transfersTo      Transfer[]    @relation("TransfersTo")
   termDeposits     TermDeposit[]
+  balanceSnapshots BalanceSnapshot[]
 }
 
 enum WalletPurpose {
@@ -457,4 +459,38 @@ model TermDeposit {
 enum DepositStatus {
   ACTIVE
   CLOSED
+}
+
+// ----------------------------------------------------
+// Balance history: what each account held on a day. Read-only history for the
+// net-worth chart; never changes wallet balances. A day's total is the sum of
+// that day's rows (an account with no row that day counts as 0).
+// ----------------------------------------------------
+
+model BalanceSnapshot {
+  id        String         @id @default(uuid())
+  userId    String
+  /// Calendar day (Vietnam time) at 12:00 UTC.
+  date      DateTime
+  /// walletId, or "label:<name>" for an account that has no wallet (e.g. Lending).
+  account   String
+  walletId  String?
+  /// Account name when recorded; the wallet's current name is shown when linked.
+  label     String
+  /// Minor units (×100).
+  amount    Float
+  currency  String         @default("VND")
+  source    SnapshotSource @default(AUTO)
+  createdAt DateTime       @default(now())
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  wallet    Wallet?        @relation(fields: [walletId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, date, account])
+  @@index([userId, date])
+  @@index([walletId])
+}
+
+enum SnapshotSource {
+  AUTO
+  IMPORT
 }
