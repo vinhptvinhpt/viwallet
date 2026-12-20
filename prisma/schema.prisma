@@ -29,6 +29,7 @@ model User {
   createdExpenses     GroupExpense[]
   recordedSettlements Settlement[]
   labels              Label[]
+  termDeposits        TermDeposit[]
 }
 
 model Label {
@@ -418,4 +419,36 @@ model ActivityLog {
   actorMember   GroupMember?   @relation(fields: [actorMemberId], references: [id], onDelete: SetNull)
 
   @@index([groupId, createdAt(sort: Desc)])
+}
+
+// ----------------------------------------------------
+// Term deposits (sổ tiết kiệm). Standalone: not wallets, no balance effects.
+// ----------------------------------------------------
+
+model TermDeposit {
+  id           String        @id @default(uuid())
+  userId       String
+  bank         String
+  name         String
+  principal    Float
+  currency     String        @default("VND")
+  /// Annual rate in percent, e.g. 8.7
+  rate         Float
+  termMonths   Int
+  startDate    DateTime
+  maturityDate DateTime
+  /// Interest at maturity; null = principal × rate × term / 12
+  interest     Float?
+  note         String?
+  status       DepositStatus @default(ACTIVE)
+  closedAt     DateTime?
+  createdAt    DateTime      @default(now())
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
+}
+
+enum DepositStatus {
+  ACTIVE
+  CLOSED
 }

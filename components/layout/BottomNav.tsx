@@ -2,7 +2,7 @@
 import { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { Home, List, Target, Plane, BarChart2, Settings, MoreHorizontal, Goal, Users } from 'lucide-react'
+import { Home, List, Target, Plane, BarChart2, Settings, MoreHorizontal, Goal, Users, Landmark } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { motion, AnimatePresence, useReducedMotion, type Transition } from 'motion/react'
 
@@ -16,6 +16,7 @@ const NAV_ITEMS = [
 const MORE_ITEMS = [
   { href: '/trips', icon: Plane, label: 'Trips' },
   { href: '/goals', icon: Goal, label: 'Goals' },
+  { href: '/deposits', icon: Landmark, label: 'Deposits' },
   { href: '/reports', icon: BarChart2, label: 'Reports' },
   { href: '/settings', icon: Settings, label: 'Settings' },
 ]
