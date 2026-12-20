@@ -4,7 +4,7 @@ import { format } from 'date-fns'
 import { Button } from '@/components/ui/button'
 import { formatAmount } from '@/lib/currency'
 import { interestOf, parseDepositTable } from '@/lib/deposits'
-import { BottomSheet } from './BottomSheet'
+import { BottomSheet } from '@/components/shared/BottomSheet'
 import type { Deposit } from './types'
 
 export function ImportSheet({

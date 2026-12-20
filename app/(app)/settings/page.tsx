@@ -12,24 +12,19 @@ const ImportWizard = dynamic(
   { ssr: false, loading: () => null }
 )
 
+const ExportDialog = dynamic(
+  () => import('@/components/data/ExportDialog').then(m => ({ default: m.ExportDialog })),
+  { ssr: false, loading: () => null }
+)
+
 const SETTINGS_ITEMS = [
   { href: '/settings/wallets', icon: Wallet, label: 'Wallets', desc: 'Manage your wallets and accounts' },
   { href: '/settings/categories', icon: Tag, label: 'Categories', desc: 'Customize spending categories' },
 ]
 
-async function handleExport() {
-  const res = await fetch('/api/transactions/export')
-  const blob = await res.blob()
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = 'viwallet-transactions.csv'
-  a.click()
-  URL.revokeObjectURL(url)
-}
-
 export default function SettingsPage() {
   const [importOpen, setImportOpen] = useState(false)
+  const [exportOpen, setExportOpen] = useState(false)
   const [hapticEnabled, setHapticEnabled] = useState(hapticsEnabled())
 
   function handleHapticToggle() {
@@ -66,10 +61,10 @@ export default function SettingsPage() {
               <Download size={16} className="text-primary" />
             </div>
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium text-text-primary">Export CSV</p>
-              <p className="text-xs text-text-secondary">Download all transactions as a CSV file</p>
+              <p className="text-sm font-medium text-text-primary">Export data</p>
+              <p className="text-xs text-text-secondary">Choose what to export: Excel with one sheet per section, or CSV</p>
             </div>
-            <Button variant="outline" size="sm" onClick={handleExport}>
+            <Button variant="outline" size="sm" onClick={() => setExportOpen(true)}>
               Export
             </Button>
           </div>
@@ -117,6 +112,7 @@ export default function SettingsPage() {
       </div>
 
       <ImportWizard open={importOpen} onClose={() => setImportOpen(false)} />
+      <ExportDialog open={exportOpen} onClose={() => setExportOpen(false)} />
     </div>
   )
 }

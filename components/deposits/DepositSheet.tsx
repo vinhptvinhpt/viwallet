@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input'
 import { AmountInput } from '@/components/shared/AmountInput'
 import { formatAmount } from '@/lib/currency'
 import { addMonths, dayAt, expectedInterest, interestOf, isoDay } from '@/lib/deposits'
-import { BottomSheet } from './BottomSheet'
+import { BottomSheet } from '@/components/shared/BottomSheet'
 import type { Deposit } from './types'
 
 export type DepositDraft = Partial<Pick<Deposit, 'bank' | 'name' | 'principal' | 'rate' | 'termMonths' | 'startDate' | 'note'>>
