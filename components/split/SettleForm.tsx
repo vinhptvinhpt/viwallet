@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { ArrowLeft, Loader2, AlertCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { WalletPick, useSplitWallet, type SplitWallet } from '@/components/split/WalletPick'
 
 interface Member {
   id: string
@@ -16,6 +17,7 @@ interface SettleFormProps {
   currency: string
   members: Member[]
   currentMemberId: string
+  wallets?: SplitWallet[]
 }
 
 export function SettleForm({
@@ -23,7 +25,9 @@ export function SettleForm({
   currency,
   members,
   currentMemberId,
+  wallets = [],
 }: SettleFormProps) {
+  const [walletId, setWalletId] = useSplitWallet(wallets)
   const router = useRouter()
   const searchParams = useSearchParams()
 
@@ -43,6 +47,8 @@ export function SettleForm({
   const [note, setNote] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  const involved = payerMemberId === currentMemberId || payeeMemberId === currentMemberId
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -72,6 +78,7 @@ export function SettleForm({
           amount: amountCents,
           settlementDate,
           note: note.trim() || undefined,
+          walletId: involved && walletId ? walletId : undefined,
         }),
       })
 
@@ -177,6 +184,11 @@ export function SettleForm({
               />
             </div>
           </div>
+
+          {involved && (
+            <WalletPick wallets={wallets} value={walletId} onChange={setWalletId}
+              label={payerMemberId === currentMemberId ? 'Paid from' : 'Received in'} />
+          )}
 
           <div>
             <label className="block text-xs font-semibold text-text-secondary mb-1">

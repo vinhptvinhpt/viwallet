@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getUser } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { balanceEffect } from '@/lib/balance'
 import { z } from 'zod'
 import { TX_INCLUDE } from '@/lib/txn-include'
 import { ownedLabelIds } from '@/lib/labels'
@@ -24,7 +25,6 @@ const updateSchema = z.object({
 })
 
 // Signed effect of a transaction on its wallet's balance.
-const balanceEffect = (type: string, amount: number) => (type === 'INCOME' ? amount : -amount)
 
 export async function PATCH(
   request: Request,

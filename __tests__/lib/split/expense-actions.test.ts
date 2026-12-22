@@ -134,6 +134,7 @@ describe('Expense & Settlement Actions', () => {
             return { id: where.id, ...data }
           }),
         },
+        splitEntry: { findUnique: jest.fn().mockResolvedValue(null) },
         activityLog: {
           create: jest.fn().mockImplementation(({ data }) => {
             createdActivity = data

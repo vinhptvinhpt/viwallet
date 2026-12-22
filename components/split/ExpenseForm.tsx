@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { ArrowLeft, Check, AlertCircle, Trash2, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { formatAmount } from '@/lib/currency'
+import { WalletPick, useSplitWallet, type SplitWallet } from '@/components/split/WalletPick'
 import { calculateSplits, SplitMode } from '@/lib/split/calculator'
 
 interface Member {
@@ -18,6 +19,7 @@ interface ExpenseFormProps {
   currency: string
   members: Member[]
   currentMemberId: string
+  wallets?: SplitWallet[]
   initialData?: {
     id: string
     description: string
@@ -34,8 +36,10 @@ export function ExpenseForm({
   currency,
   members,
   currentMemberId,
+  wallets = [],
   initialData,
 }: ExpenseFormProps) {
+  const [walletId, setWalletId] = useSplitWallet(wallets)
   const router = useRouter()
   const isEditing = Boolean(initialData)
 
@@ -217,6 +221,7 @@ export function ExpenseForm({
           expenseDate,
           memberIds,
           splitValues: Object.keys(payloadValues).length > 0 ? payloadValues : undefined,
+          walletId: isEditing ? undefined : walletId || undefined,
         }),
       })
 
@@ -362,6 +367,7 @@ export function ExpenseForm({
               ))}
             </select>
           </div>
+          {!isEditing && <WalletPick wallets={wallets} value={walletId} onChange={setWalletId} iPaid={paidByMemberId === currentMemberId} />}
         </div>
 
         {/* Split Modes */}

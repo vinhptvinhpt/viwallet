@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { prisma as defaultDb } from '@/lib/prisma'
 import { calculateSplits, SplitMode } from './calculator'
+import { linkExpense, resyncExpense, unlink } from './wallet-link'
 
 export const createExpenseSchema = z.object({
   groupId: z.string().min(1, 'Group ID is required'),
@@ -11,6 +12,8 @@ export const createExpenseSchema = z.object({
   expenseDate: z.union([z.string(), z.date()]),
   memberIds: z.array(z.string()).min(1, 'At least one member must be included in the split'),
   splitValues: z.record(z.string(), z.number()).optional(),
+  /** The acting user's wallet to keep in step; omit to leave wallets alone. */
+  walletId: z.string().optional(),
 })
 
 export type CreateExpenseInput = z.infer<typeof createExpenseSchema>
@@ -25,7 +28,7 @@ export async function createExpense(
     return { success: false, error: parsed.error.issues[0]?.message || 'Invalid expense data' }
   }
 
-  const { groupId, description, amount, paidByMemberId, splitMode, expenseDate, memberIds, splitValues } = parsed.data
+  const { groupId, description, amount, paidByMemberId, splitMode, expenseDate, memberIds, splitValues, walletId } = parsed.data
 
   try {
     // Verify user is a member of the group
@@ -85,7 +88,15 @@ export async function createExpense(
         },
       })
 
-      return { success: true, expense }
+      const recorded = walletId
+        ? await linkExpense(tx, {
+            userId, walletId, groupId, expenseId: expense.id, description, date: expenseDate,
+            share: splitResult.shares[membership.id] ?? 0,
+            paid: paidByMemberId === membership.id ? amount : 0,
+          })
+        : null
+
+      return { success: true, expense, recorded }
     })
   } catch (error: any) {
     return { success: false, error: error.message || 'Failed to create expense' }
@@ -191,6 +202,13 @@ export async function updateExpense(
         },
       })
 
+      await resyncExpense(tx, userId, expenseId, {
+        share: splitResult.shares[membership.id] ?? 0,
+        paid: (paidByMemberId ?? existing.paidByMemberId) === membership.id ? newAmount : 0,
+        date: expenseDate ?? existing.expenseDate,
+        description: description ?? existing.description,
+      })
+
       return { success: true, expense: updatedExpense }
     })
   } catch (error: any) {
@@ -225,6 +243,7 @@ export async function deleteExpense(
         where: { id: expenseId },
         data: { deletedAt: new Date() },
       })
+      await unlink(tx, userId, expenseId)
 
       // Record activity log
       await tx.activityLog.create({

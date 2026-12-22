@@ -2,6 +2,7 @@ import { redirect, notFound } from 'next/navigation'
 import { getUser } from '@/lib/auth'
 import { getGroupData } from '@/lib/split/group-actions'
 import { SettleForm } from '@/components/split/SettleForm'
+import { groupWallets } from '@/lib/split/wallet-link'
 
 export default async function SettlePage({
   params,
@@ -12,7 +13,7 @@ export default async function SettlePage({
   if (!user) redirect('/login')
 
   const { id: groupId } = await params
-  const data = await getGroupData(groupId, user.id)
+  const [data, allWallets] = await Promise.all([getGroupData(groupId, user.id), groupWallets(user.id)])
 
   if (!data.success || !data.group) {
     if (data.error?.includes('Unauthorized')) redirect('/split')
@@ -30,6 +31,7 @@ export default async function SettlePage({
         displayName: m.displayName,
       }))}
       currentMemberId={currentMember.id}
+      wallets={allWallets.filter(w => w.currency === group.currency)}
     />
   )
 }

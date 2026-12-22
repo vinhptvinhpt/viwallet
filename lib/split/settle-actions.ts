@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { prisma as defaultDb } from '@/lib/prisma'
+import { linkSettlement } from './wallet-link'
 
 export const recordSettlementSchema = z
   .object({
@@ -9,6 +10,7 @@ export const recordSettlementSchema = z
     amount: z.number().int().positive('Settlement amount must be positive'),
     settlementDate: z.union([z.string(), z.date()]),
     note: z.string().trim().max(100).optional(),
+    walletId: z.string().optional(),
   })
   .refine((data) => data.payerMemberId !== data.payeeMemberId, {
     message: 'Payer and payee must be different members',
@@ -27,7 +29,7 @@ export async function recordSettlement(
     return { success: false, error: parsed.error.issues[0]?.message || 'Invalid settlement data' }
   }
 
-  const { groupId, payerMemberId, payeeMemberId, amount, settlementDate, note } = parsed.data
+  const { groupId, payerMemberId, payeeMemberId, amount, settlementDate, note, walletId } = parsed.data
 
   try {
     const membership = await db.groupMember.findFirst({
@@ -64,6 +66,11 @@ export async function recordSettlement(
           }),
         },
       })
+
+      const received = payeeMemberId === membership.id ? amount : payerMemberId === membership.id ? -amount : 0
+      if (walletId && received !== 0) {
+        await linkSettlement(tx, { userId, walletId, groupId, settlementId: settlement.id, received })
+      }
 
       return { success: true, settlement }
     })

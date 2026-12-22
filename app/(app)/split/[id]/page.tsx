@@ -3,6 +3,8 @@ import Link from 'next/link'
 import { getUser } from '@/lib/auth'
 import { getGroupData } from '@/lib/split/group-actions'
 import { GroupNav } from '@/components/split/GroupNav'
+import { QuickSplit } from '@/components/split/QuickSplit'
+import { groupWallets } from '@/lib/split/wallet-link'
 import { formatAmount } from '@/lib/currency'
 import { format } from 'date-fns'
 import { Receipt, Plus, CheckCircle2 } from 'lucide-react'
@@ -17,7 +19,7 @@ export default async function GroupOverviewPage({
   if (!user) redirect('/login')
 
   const { id: groupId } = await params
-  const data = await getGroupData(groupId, user.id)
+  const [data, allWallets] = await Promise.all([getGroupData(groupId, user.id), groupWallets(user.id)])
 
   if (!data.success || !data.group || !data.currentMember) {
     if (data.error?.includes('Unauthorized')) {
@@ -84,6 +86,14 @@ export default async function GroupOverviewPage({
           </Link>
         </div>
       </div>
+
+      <QuickSplit
+        groupId={group.id}
+        currency={currency}
+        members={group.members.map((m: any) => ({ id: m.id, displayName: m.displayName }))}
+        currentMemberId={currentMember.id}
+        wallets={allWallets.filter(w => w.currency === currency)}
+      />
 
       {/* Minimized Settlement Plan (Who pays whom) */}
       <div className="space-y-3">

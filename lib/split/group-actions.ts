@@ -213,6 +213,29 @@ export async function joinGroupByInvite(
   }
 }
 
+/** Adds someone who has no account; they can claim the name later with the invite link. */
+export async function addMember(userId: string, groupId: string, rawName: unknown, db: any = defaultDb) {
+  const name = z.string().trim().min(1).max(50).safeParse(rawName)
+  if (!name.success) return { success: false, error: 'Type a name' }
+  const group = await db.splitGroup.findUnique({ where: { id: groupId }, include: { members: true } })
+  const me = group?.members.find((m: any) => m.userId === userId)
+  if (!group || group.archivedAt || !me) return { success: false, error: 'Group not found' }
+  if (group.members.some((m: any) => m.displayName.toLowerCase() === name.data.toLowerCase())) {
+    return { success: false, error: `${name.data} is already in this group` }
+  }
+  const member = await db.$transaction(async (tx: any) => {
+    const created = await tx.groupMember.create({ data: { groupId, displayName: name.data, role: 'MEMBER' } })
+    await tx.activityLog.create({
+      data: {
+        groupId, actorMemberId: me.id, actionType: 'MEMBER_JOINED', entityId: created.id,
+        detailsJson: JSON.stringify({ displayName: name.data, claimed: false }),
+      },
+    })
+    return created
+  })
+  return { success: true, member: { id: member.id, displayName: member.displayName } }
+}
+
 export async function getGroupData(groupId: string, userId: string, db: any = defaultDb) {
   try {
     const group = await db.splitGroup.findUnique({

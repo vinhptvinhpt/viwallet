@@ -33,6 +33,7 @@ model User {
   balanceSnapshots    BalanceSnapshot[]
   deviceTokens        DeviceToken[]
   quickFavorites      QuickFavorite[]
+  splitEntries        SplitEntry[]
 }
 
 model Label {
@@ -68,6 +69,7 @@ model Wallet {
   transfersTo      Transfer[]    @relation("TransfersTo")
   termDeposits     TermDeposit[]
   balanceSnapshots BalanceSnapshot[]
+  splitEntries        SplitEntry[]
 }
 
 enum WalletPurpose {
@@ -410,6 +412,25 @@ model Settlement {
   recordedBy     User        @relation(fields: [recordedById], references: [id])
 
   @@index([groupId])
+}
+
+/// What one Split expense or settlement did to its member's own wallet.
+model SplitEntry {
+  id            String   @id @default(uuid())
+  userId        String
+  walletId      String
+  /// GroupExpense or Settlement id
+  sourceId      String
+  /// The member's own share, kept as a normal expense; null when there is none
+  transactionId String?
+  /// Balance change on top of that expense: money lent (-) or borrowed (+)
+  advance       Float
+  createdAt     DateTime @default(now())
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  wallet        Wallet   @relation(fields: [walletId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, sourceId])
+  @@index([walletId])
 }
 
 model ActivityLog {
