@@ -153,6 +153,15 @@ const LOADERS: Record<ExportPart, Loader> = {
     ]))]
   },
 
+  async income({ userId }) {
+    const rows = await prisma.incomeRecord.findMany({ where: { userId }, orderBy: [{ month: 'desc' }, { amount: 'desc' }] })
+    return [sheet('Income by source', [
+      { header: 'Month', width: 10 },
+      { header: 'Source', width: 22 },
+      { header: 'Amount', kind: 'money2' },
+    ], rows.map(r => [r.month, r.source, money(r.amount, 'VND')]))]
+  },
+
   async debts({ userId, tz }) {
     const rows = await prisma.debt.findMany({
       where: { userId },

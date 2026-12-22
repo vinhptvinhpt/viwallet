@@ -5,6 +5,7 @@ export const EXPORT_PARTS = [
   { key: 'deposits', label: 'Deposits', desc: 'Term deposits' },
   { key: 'wallets', label: 'Wallets', desc: 'Balances and settings' },
   { key: 'balances', label: 'Balance history', desc: 'Recorded balance of each account by day' },
+  { key: 'income', label: 'Income by source', desc: 'Monthly income you recorded by source' },
   { key: 'debts', label: 'Debts', desc: 'Debts and their payments' },
   { key: 'goals', label: 'Goals', desc: 'Savings goals and contributions' },
   { key: 'budgets', label: 'Budgets', desc: 'Budget limits' },

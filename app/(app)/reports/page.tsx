@@ -15,6 +15,11 @@ import { getCategoryIcon } from '@/components/shared/categoryIcon'
 import { compactAmount, fullAmount } from '@/components/reports/format'
 import type { Slice } from '@/components/reports/ReportCharts'
 import { NetWorthCard } from '@/components/reports/NetWorthCard'
+import { MonthReview } from '@/components/reports/MonthReview'
+import { WhenSeen } from '@/components/reports/WhenSeen'
+
+const ForecastCard = dynamic(() => import('@/components/reports/ForecastCard'), { ssr: false, loading: () => <Skeleton className="h-80 w-full rounded-[var(--radius-lg)]" /> })
+const IncomeCard = dynamic(() => import('@/components/reports/IncomeCard'), { ssr: false, loading: () => <Skeleton className="h-80 w-full rounded-[var(--radius-lg)]" /> })
 
 const chart = (name: 'CashFlowChart' | 'BalanceChart' | 'CategoryDonut' | 'WeekdayChart', h: string) =>
   dynamic(() => import('@/components/reports/ReportCharts').then(m => ({ default: m[name] as React.ComponentType<any> })), {
@@ -263,6 +268,8 @@ export default function ReportsPage() {
 
       {error && <p className="text-sm text-danger">Could not load the report. Check your connection and try again.</p>}
 
+      <MonthReview month={range.to.slice(0, 7)} walletIds={walletIds} />
+
       <NetWorthCard from={range.from} to={range.to} walletIds={walletIds} />
 
       {!report ? (
@@ -444,6 +451,9 @@ export default function ReportsPage() {
           )}
         </div>
       )}
+
+      <WhenSeen><ForecastCard /></WhenSeen>
+      <WhenSeen><IncomeCard /></WhenSeen>
     </div>
   )
 }

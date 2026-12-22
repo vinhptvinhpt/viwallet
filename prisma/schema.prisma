@@ -34,6 +34,7 @@ model User {
   deviceTokens        DeviceToken[]
   quickFavorites      QuickFavorite[]
   splitEntries        SplitEntry[]
+  incomeRecords       IncomeRecord[]
 }
 
 model Label {
@@ -489,6 +490,21 @@ enum DepositStatus {
 // net-worth chart; never changes wallet balances. A day's total is the sum of
 // that day's rows (an account with no row that day counts as 0).
 // ----------------------------------------------------
+
+/// Monthly income by source, kept by hand. Separate from transactions and balances.
+model IncomeRecord {
+  id        String   @id @default(uuid())
+  userId    String
+  /// yyyy-MM
+  month     String
+  source    String
+  /// Minor units (×100), VND.
+  amount    Float
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, month, source])
+}
 
 model BalanceSnapshot {
   id        String         @id @default(uuid())

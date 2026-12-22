@@ -8,6 +8,15 @@
 :root {
   --color-canvas: #F3F1FA;
   --color-surface: #FFFFFF;
+  /* Chart series, in fixed order (checked for colour-blind separation) */
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --series-4: #f2a600;
+  --series-5: #ee7fac;
+  --series-6: #008a17;
+  --series-7: #6a4ce2;
+  --series-8: #ec4647;
   --color-surface-2: #FBFAFE;
   --color-hero: #1C1B22;
   --color-on-hero: #FFFFFF;
@@ -64,6 +73,14 @@
 .dark {
   --color-canvas: #0E0D12;
   --color-surface: #1C1B22;
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --series-3: #00a888;
+  --series-4: #d28e05;
+  --series-5: #e24d8b;
+  --series-6: #0aac23;
+  --series-7: #9887ef;
+  --series-8: #eb6263;
   --color-surface-2: #26242E;
   --color-hero: #000000;
   --color-on-hero: #F5F4F8;

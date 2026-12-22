@@ -5,7 +5,10 @@ import {
 } from 'recharts'
 import { format } from 'date-fns'
 import type { Granularity } from '@/lib/report'
+import type { Forecast } from '@/lib/forecast'
+import type { Income } from '@/lib/income'
 import { compactAmount, fullAmount } from './format'
+import { seriesColor } from './series'
 
 const AXIS = { fill: 'var(--color-text-secondary)', fontSize: 11 }
 const ANIM = { animationDuration: 450, animationEasing: 'ease-out' as const }
@@ -241,6 +244,69 @@ export function NetWorthChart({ data, hidden }: { data: NetWorthSeries; hidden: 
           />
         ))}
       </AreaChart>
+    </ResponsiveContainer>
+  )
+}
+
+const monthLabel = (m: string, long = false) => format(new Date(`${m}-01T12:00:00`), long ? 'MMMM yyyy' : 'MMM yy')
+
+/** Solid where recorded, dashed where estimated, with the likely range behind. */
+export function ForecastChart({ history, points }: { history: Forecast['history']; points: Forecast['points'] }) {
+  const last = history[history.length - 1]
+  const rows = [
+    ...history.map(h => ({ month: h.month, actual: h.total, mid: h === last ? h.total : undefined, range: h === last ? [h.total, h.total] : undefined })),
+    ...points.map(p => ({ month: p.month, actual: undefined, mid: p.mid, range: [p.low, p.high] })),
+  ]
+  return (
+    <ResponsiveContainer width="100%" height={240}>
+      <ComposedChart data={rows} margin={{ top: 12, right: 8, left: 0, bottom: 0 }}>
+        <CartesianGrid vertical={false} stroke="var(--color-border-hairline)" />
+        <XAxis dataKey="month" tickFormatter={m => monthLabel(m)} tick={AXIS} tickLine={false} axisLine={false} minTickGap={24} />
+        <YAxis domain={['auto', 'auto']} tickFormatter={compactAmount} tick={AXIS} tickLine={false} axisLine={false} width={44} />
+        <Tooltip
+          cursor={{ stroke: 'var(--color-text-secondary)', strokeDasharray: '3 3' }}
+          content={({ active, payload }) => {
+            if (!active || !payload?.length) return null
+            const r = payload[0].payload as (typeof rows)[number]
+            const color = 'var(--color-primary)'
+            return (
+              <TipBox title={monthLabel(r.month, true)} rows={r.actual !== undefined ? [{ label: 'Recorded', value: r.actual, color }] : [
+                { label: 'High', value: r.range![1], color }, { label: 'Estimate', value: r.mid!, color }, { label: 'Low', value: r.range![0], color },
+              ]} />
+            )
+          }}
+        />
+        <Area dataKey="range" stroke="none" fill="var(--color-primary)" fillOpacity={0.14} activeDot={false} {...ANIM} />
+        <Line dataKey="actual" stroke="var(--color-primary)" strokeWidth={2} dot={false} activeDot={{ r: 4 }} {...ANIM} />
+        <Line dataKey="mid" stroke="var(--color-primary)" strokeWidth={2} strokeDasharray="5 4" dot={false} activeDot={{ r: 4 }} {...ANIM} />
+      </ComposedChart>
+    </ResponsiveContainer>
+  )
+}
+
+export function IncomeChart({ data }: { data: Income }) {
+  return (
+    <ResponsiveContainer width="100%" height={240}>
+      <BarChart data={data.months} margin={{ top: 8, right: 4, left: 0, bottom: 0 }} barCategoryGap="25%">
+        <CartesianGrid vertical={false} stroke="var(--color-border-hairline)" />
+        <XAxis dataKey="month" tickFormatter={m => monthLabel(m)} tick={AXIS} tickLine={false} axisLine={false} minTickGap={16} />
+        <YAxis tickFormatter={compactAmount} tick={AXIS} tickLine={false} axisLine={false} width={44} />
+        <Tooltip
+          cursor={{ fill: 'var(--color-primary-soft)', opacity: 0.5 }}
+          content={({ active, payload }) => {
+            if (!active || !payload?.length) return null
+            const m = payload[0].payload as Income['months'][number]
+            return (
+              <TipBox title={`${monthLabel(m.month, true)} · ${fullAmount(m.total)}`}
+                rows={data.sources.map((s, i) => ({ label: s.name, value: m.values[s.name] ?? 0, color: seriesColor(i) })).filter(r => r.value > 0)} />
+            )
+          }}
+        />
+        {data.sources.map((s, i) => (
+          <Bar key={s.name} name={s.name} dataKey={(m: Income['months'][number]) => m.values[s.name] ?? 0} stackId="income"
+            fill={seriesColor(i)} stroke="var(--color-surface)" strokeWidth={1} maxBarSize={24} {...ANIM} />
+        ))}
+      </BarChart>
     </ResponsiveContainer>
   )
 }
