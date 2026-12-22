@@ -36,6 +36,7 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
+  // api/widget is the Android widget: no session either, it checks its own device token.
   // api/snapshots/daily is Vercel Cron: no user session, it checks CRON_SECRET itself.
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|icons|manifest.json|sw.js|offline.html|api/snapshots/daily).*)'],
+  matcher: ['/((?!_next/static|_next/image|favicon.ico|icons|manifest.json|sw.js|offline.html|api/snapshots/daily|api/widget$).*)'],
 }

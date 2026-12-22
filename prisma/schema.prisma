@@ -31,6 +31,8 @@ model User {
   labels              Label[]
   termDeposits        TermDeposit[]
   balanceSnapshots    BalanceSnapshot[]
+  deviceTokens        DeviceToken[]
+  quickFavorites      QuickFavorite[]
 }
 
 model Label {
@@ -493,4 +495,36 @@ model BalanceSnapshot {
 enum SnapshotSource {
   AUTO
   IMPORT
+}
+
+/// Lets the Android widget add transactions and read a few totals, nothing else (app/api/widget).
+model DeviceToken {
+  id         String    @id @default(uuid())
+  userId     String
+  name       String
+  /// SHA-256 of the token. The token itself is shown once and never stored.
+  tokenHash  String    @unique
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// A pinned or hidden one-tap transaction. Unlisted ones are suggested from history (lib/favorites.ts).
+model QuickFavorite {
+  id         String          @id @default(uuid())
+  userId     String
+  key        String
+  hidden     Boolean         @default(false)
+  type       TransactionType
+  /// Minor units (×100).
+  amount     Float
+  categoryId String
+  walletId   String
+  note       String          @default("")
+  createdAt  DateTime        @default(now())
+  user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, key])
 }

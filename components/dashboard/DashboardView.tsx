@@ -8,6 +8,7 @@ import Skeleton from '@/components/ui/Skeleton'
 import IconTile from '@/components/shared/IconTile'
 import { getCategoryIcon } from '@/components/shared/categoryIcon'
 import { QuickAdd } from '@/components/transactions/QuickAdd'
+import { FavoriteChips } from '@/components/transactions/FavoriteChips'
 import { MaturingDeposits, type MaturingDeposit } from '@/components/dashboard/MaturingDeposits'
 import { Banknote, CreditCard, Landmark, Smartphone, type LucideIcon } from 'lucide-react'
 import type { Wallet, BudgetWithSpent, TransactionWithRelations } from '@/types'
@@ -128,11 +129,14 @@ export function DashboardView({
   return (
     <div className="p-5 max-w-3xl mx-auto space-y-5">
       {/* ── Quick add ── */}
-      <QuickAdd
-        wallets={wallets}
-        onSaved={() => router.refresh()}
-        onUndone={() => router.refresh()}
-      />
+      <div>
+        <QuickAdd
+          wallets={wallets}
+          onSaved={() => router.refresh()}
+          onUndone={() => router.refresh()}
+        />
+        <FavoriteChips onSaved={() => router.refresh()} onUndone={() => router.refresh()} />
+      </div>
 
       {/* ── Wallets overview ── */}
       <WalletGrid wallets={orderedWallets} />

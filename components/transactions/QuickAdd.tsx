@@ -64,6 +64,11 @@ export function QuickAdd({ wallets, onSaved, onUndone }: QuickAddProps) {
     }
   }, [])
 
+  // The app icon's "Add expense" shortcut opens /dashboard?quick=1.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).has('quick')) inputRef.current?.focus()
+  }, [])
+
   const historyModel = useMemo(
     () => (historyRows === null ? undefined : buildHistoryModel(historyRows)),
     [historyRows]

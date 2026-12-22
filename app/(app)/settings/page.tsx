@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { Wallet, Tag, Download, Upload, Vibrate } from 'lucide-react'
 import dynamic from 'next/dynamic'
 import AppearanceCard from '@/components/theme/AppearanceCard'
+import { PhoneWidgetCard } from '@/components/settings/PhoneWidgetCard'
 import { Button } from '@/components/ui/button'
 import { hapticsEnabled, setHapticsEnabled } from '@/lib/haptics'
 
@@ -51,6 +52,8 @@ export default function SettingsPage() {
           </Link>
         ))}
       </div>
+
+      <PhoneWidgetCard />
 
       {/* Data section */}
       <div className="p-4 rounded-[var(--radius-lg)] bg-surface border border-hairline">

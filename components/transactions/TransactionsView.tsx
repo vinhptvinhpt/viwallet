@@ -7,6 +7,7 @@ import { motion, AnimatePresence } from 'motion/react'
 import { TransactionRow } from '@/components/transactions/TransactionRow'
 import { TransactionModal } from '@/components/transactions/TransactionModal'
 import { QuickAdd } from '@/components/transactions/QuickAdd'
+import { FavoriteChips } from '@/components/transactions/FavoriteChips'
 import { FilterPanel } from '@/components/transactions/FilterPanel'
 import Skeleton from '@/components/ui/Skeleton'
 import EmptyState from '@/components/shared/EmptyState'
@@ -179,6 +180,7 @@ export function TransactionsView({ initialTransactions, initialWallets }: Transa
 
         <div className="mb-3">
           <QuickAdd wallets={wallets} onSaved={handleSave} onUndone={handleDelete} />
+          <FavoriteChips onSaved={handleSave} onUndone={handleDelete} />
         </div>
 
         <div className="flex gap-2 mb-3">
