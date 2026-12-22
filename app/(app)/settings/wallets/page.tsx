@@ -6,6 +6,7 @@ import { Reorder, useDragControls } from 'motion/react'
 import { Wallet } from '@/types'
 import { formatAmount } from '@/lib/currency'
 import { WalletModal } from '@/components/wallets/WalletModal'
+import { ReconcileSheet } from '@/components/wallets/ReconcileSheet'
 import { Button } from '@/components/ui/button'
 import { GripVerticalIcon, PlusIcon, PencilIcon } from 'lucide-react'
 
@@ -73,6 +74,7 @@ export default function WalletsSettingsPage() {
   const [saveError, setSaveError] = useState(false)
   const [modalOpen, setModalOpen] = useState(false)
   const [editingWallet, setEditingWallet] = useState<Wallet | null>(null)
+  const [reconcileOpen, setReconcileOpen] = useState(false)
   const router = useRouter()
   const latest = useRef<Wallet[]>([])
   latest.current = wallets
@@ -132,10 +134,15 @@ export default function WalletsSettingsPage() {
     <div className="p-6 max-w-2xl mx-auto">
       <div className="flex items-center justify-between mb-6">
         <h1 className="text-xl font-semibold">Wallets</h1>
-        <Button onClick={openCreate} size="sm">
-          <PlusIcon className="w-4 h-4 mr-1" />
-          Add Wallet
-        </Button>
+        <div className="flex gap-2">
+          <Button onClick={() => setReconcileOpen(true)} size="sm" variant="outline" disabled={wallets.length === 0}>
+            Reconcile
+          </Button>
+          <Button onClick={openCreate} size="sm">
+            <PlusIcon className="w-4 h-4 mr-1" />
+            Add Wallet
+          </Button>
+        </div>
       </div>
 
       {saveError && (
@@ -179,6 +186,12 @@ export default function WalletsSettingsPage() {
         </div>
       )}
 
+      <ReconcileSheet
+        open={reconcileOpen}
+        onClose={() => setReconcileOpen(false)}
+        wallets={wallets}
+        onDone={() => { fetchWallets(); router.refresh() }}
+      />
       <WalletModal
         open={modalOpen}
         onOpenChange={setModalOpen}

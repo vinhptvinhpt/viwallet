@@ -1,6 +1,7 @@
 'use client'
 import { useRouter } from 'next/navigation'
 import dynamic from 'next/dynamic'
+import { useState } from 'react'
 import { formatAmount } from '@/lib/currency'
 import AnimatedNumber from '@/components/motion/AnimatedNumber'
 import Skeleton from '@/components/ui/Skeleton'
@@ -58,6 +59,9 @@ const SpendingDonut = dynamic(
   { ssr: false, loading: () => <Skeleton className="h-48 w-full rounded-[var(--radius-lg)]" /> }
 )
 
+// Loaded on first open, so the dashboard does not carry it.
+const ReconcileSheet = dynamic(() => import('@/components/wallets/ReconcileSheet').then(m => m.ReconcileSheet), { ssr: false })
+
 export interface ReportSummary {
   totalIncome: number
   totalExpense: number
@@ -84,6 +88,7 @@ export function DashboardView({
   maturingAsOf,
 }: DashboardViewProps) {
   const router = useRouter()
+  const [reconcile, setReconcile] = useState<'unloaded' | 'open' | 'closed'>('unloaded')
   // Read the props directly (no useState copies): after a quick add or undo we
   // call router.refresh(), and stale state copies would ignore the fresh props.
   const wallets = initialWallets
@@ -134,7 +139,12 @@ export function DashboardView({
 
       {/* ── Total Balance Header ── */}
       <div className="rise-in bg-surface rounded-[var(--radius-lg)] shadow-[var(--shadow-card)] p-5" style={{ animationDelay: '60ms' }}>
-        <p className="text-sm font-medium text-text-secondary">Total Balance</p>
+        <div className="flex items-center justify-between">
+          <p className="text-sm font-medium text-text-secondary">Total Balance</p>
+          {wallets.length > 0 && (
+            <button type="button" onClick={() => setReconcile('open')} className="text-sm font-medium text-primary">Reconcile</button>
+          )}
+        </div>
 
         {loading ? (
           <Skeleton className="h-10 w-48 mt-1" />
@@ -178,6 +188,15 @@ export function DashboardView({
           </div>
         )}
       </div>
+
+      {reconcile !== 'unloaded' && (
+        <ReconcileSheet
+          open={reconcile === 'open'}
+          onClose={() => setReconcile('closed')}
+          wallets={orderedWallets}
+          onDone={() => router.refresh()}
+        />
+      )}
 
       {/* ── Hero Analytics Card ── */}
       <div className="rise-in bg-hero text-on-hero rounded-[var(--radius-lg)] p-5" style={{ animationDelay: '90ms' }}>

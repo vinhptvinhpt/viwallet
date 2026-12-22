@@ -17,7 +17,7 @@ const Label = ({ htmlFor, children }: { htmlFor: string; children: React.ReactNo
 )
 
 export function DepositSheet({
-  open, onClose, deposit, draft, wallets, onSaved, onDeleted, onRenew,
+  open, onClose, deposit, draft, wallets, onSaved, onDeleted, onRenew, onSettle,
 }: {
   open: boolean
   onClose: () => void
@@ -30,6 +30,7 @@ export function DepositSheet({
   onSaved: (d: Deposit, replaced?: boolean) => void
   onDeleted: (id: string) => void
   onRenew: (d: Deposit) => void
+  onSettle: (d: Deposit) => void
 }) {
   const [walletId, setWalletId] = useState<string | null>(null)
   const [name, setName] = useState('')
@@ -101,11 +102,11 @@ export function DepositSheet({
     }
   }
 
-  async function setStatus(status: 'ACTIVE' | 'CLOSED') {
-    if (!deposit) return
+  async function reopen() {
+    if (!deposit || !confirm('Reopen this deposit? Any interest or transfer recorded when it was settled stays: delete it in Transactions if you no longer want it.')) return
     setBusy(true)
     const res = await fetch(`/api/deposits/${deposit.id}`, {
-      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }),
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'ACTIVE' }),
     }).catch(() => null)
     setBusy(false)
     if (res?.ok) { onSaved(await res.json(), true); onClose() }
@@ -216,11 +217,11 @@ export function DepositSheet({
         <div className="mt-3 grid grid-cols-3 gap-2">
           {deposit.status === 'ACTIVE' ? (
             <>
-              <Button variant="outline" size="sm" disabled={busy} onClick={() => setStatus('CLOSED')}>Settle</Button>
+              <Button variant="outline" size="sm" disabled={busy} onClick={() => onSettle(deposit)}>Settle</Button>
               <Button variant="outline" size="sm" disabled={busy} onClick={() => onRenew(deposit)}>Renew</Button>
             </>
           ) : (
-            <Button variant="outline" size="sm" disabled={busy} onClick={() => setStatus('ACTIVE')} className="col-span-2">Reopen</Button>
+            <Button variant="outline" size="sm" disabled={busy} onClick={reopen} className="col-span-2">Reopen</Button>
           )}
           <Button variant="outline" size="sm" disabled={busy} onClick={remove} className="text-danger">Delete</Button>
         </div>

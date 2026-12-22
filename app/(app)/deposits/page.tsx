@@ -10,6 +10,7 @@ import AnimatedNumber from '@/components/motion/AnimatedNumber'
 import { formatAmount } from '@/lib/currency'
 import { daysUntil, interestOf, progressOf, summarize } from '@/lib/deposits'
 import { DepositSheet, type DepositDraft } from '@/components/deposits/DepositSheet'
+import { SettleSheet } from '@/components/deposits/SettleSheet'
 import { ImportSheet } from '@/components/deposits/ImportSheet'
 import type { BankWallet, Deposit } from '@/components/deposits/types'
 
@@ -79,7 +80,7 @@ export default function DepositsPage() {
   const [bankFilter, setBankFilter] = useState<string | null>(null)
   const [editing, setEditing] = useState<Deposit | null>(null)
   const [draft, setDraft] = useState<DepositDraft | null>(null)
-  const [renewing, setRenewing] = useState<Deposit | null>(null)
+  const [settling, setSettling] = useState<{ deposit: Deposit; renew: boolean } | null>(null)
   const [formOpen, setFormOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
   const now = useMemo(() => new Date(), [])
@@ -112,30 +113,28 @@ export default function DepositsPage() {
       ? a.maturityDate.localeCompare(b.maturityDate)
       : (b.closedAt ?? b.maturityDate).localeCompare(a.closedAt ?? a.maturityDate))
 
-  const openNew = () => { setEditing(null); setDraft(null); setRenewing(null); setFormOpen(true) }
-  const openEdit = (d: Deposit) => { setEditing(d); setDraft(null); setRenewing(null); setFormOpen(true) }
+  const openNew = () => { setEditing(null); setDraft(null); setFormOpen(true) }
+  const openEdit = (d: Deposit) => { setEditing(d); setDraft(null); setFormOpen(true) }
 
-  function startRenew(d: Deposit) {
-    // Same terms from the maturity date, principal rolled over with the interest.
+  // Settling asks for the amount really received; renewing settles first, then
+  // opens a new deposit on the same terms with that amount.
+  function startSettle(d: Deposit, renew: boolean) {
     setFormOpen(false)
-    setRenewing(d)
+    setSettling({ deposit: d, renew })
+  }
+
+  function handleSettled(closed: Deposit, received: number, day: string) {
+    const renew = settling?.renew
+    setSettling(null)
+    setDeposits(prev => prev.map(d => (d.id === closed.id ? closed : d)))
+    if (!renew) return
     setEditing(null)
-    setDraft({ walletId: d.walletId, name: d.name, principal: d.principal + interestOf(d), rate: d.rate, termMonths: d.termMonths, startDate: d.maturityDate })
+    setDraft({ walletId: closed.walletId, name: closed.name, principal: received, rate: closed.rate, termMonths: closed.termMonths, startDate: day })
     setTimeout(() => setFormOpen(true), 180)
   }
 
-  async function handleSaved(saved: Deposit, replaced?: boolean) {
+  function handleSaved(saved: Deposit, replaced?: boolean) {
     setDeposits(prev => (replaced ? prev.map(d => (d.id === saved.id ? saved : d)) : [...prev, saved]))
-    if (renewing && !replaced) {
-      const res = await fetch(`/api/deposits/${renewing.id}`, {
-        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'CLOSED' }),
-      }).catch(() => null)
-      if (res?.ok) {
-        const closed: Deposit = await res.json()
-        setDeposits(prev => prev.map(d => (d.id === closed.id ? closed : d)))
-      }
-      setRenewing(null)
-    }
   }
 
   return (
@@ -266,13 +265,21 @@ export default function DepositsPage() {
 
       <DepositSheet
         open={formOpen}
-        onClose={() => { setFormOpen(false); setRenewing(null) }}
+        onClose={() => setFormOpen(false)}
         deposit={editing}
         draft={draft}
         wallets={wallets}
         onSaved={handleSaved}
         onDeleted={id => setDeposits(prev => prev.filter(d => d.id !== id))}
-        onRenew={startRenew}
+        onRenew={d => startSettle(d, true)}
+        onSettle={d => startSettle(d, false)}
+      />
+      <SettleSheet
+        deposit={settling?.deposit ?? null}
+        renew={settling?.renew ?? false}
+        wallets={wallets}
+        onClose={() => setSettling(null)}
+        onSettled={handleSettled}
       />
       <ImportSheet open={importOpen} wallets={wallets} onClose={() => setImportOpen(false)} onImported={items => setDeposits(prev => [...prev, ...items])} />
     </div>
