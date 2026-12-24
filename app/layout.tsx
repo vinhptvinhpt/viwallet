@@ -9,8 +9,8 @@ export const metadata: Metadata = {
   description: 'Personal finance manager',
   manifest: '/manifest.json',
   icons: {
-    icon: '/icons/icon-192.png',
-    apple: '/icons/icon-512.png',
+    icon: { url: '/icons/favicon-v2.svg', type: 'image/svg+xml' },
+    apple: '/icons/apple-180-v2.png',
   },
 }
 
