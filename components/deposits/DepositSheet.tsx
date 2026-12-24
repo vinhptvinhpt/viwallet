@@ -16,6 +16,9 @@ const Label = ({ htmlFor, children }: { htmlFor: string; children: React.ReactNo
   <label htmlFor={htmlFor} className="mb-1 block text-xs text-text-secondary">{children}</label>
 )
 
+const Problem = ({ id, text }: { id: string; text?: string | false }) =>
+  text ? <p id={id} className="mt-1 text-xs text-danger">{text}</p> : null
+
 export function DepositSheet({
   open, onClose, deposit, draft, wallets, onSaved, onDeleted, onRenew, onSettle,
 }: {
@@ -45,6 +48,8 @@ export function DepositSheet({
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  /** Set by a save that could not go ahead: from then on each field says what it lacks. */
+  const [tried, setTried] = useState(false)
 
   useEffect(() => {
     if (!open) return
@@ -61,23 +66,45 @@ export function DepositSheet({
     setInterestTouched(deposit?.interest != null)
     setNote(src.note ?? '')
     setError('')
+    setTried(false)
   }, [open, deposit, draft]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const r = Number(rate.replace(',', '.'))
   const months = Number(term)
   const choices = bankChoices(wallets)
   const bankOk = !!walletId && wallets.some(w => w.id === walletId)
-  const valid = bankOk && name.trim() && principal > 0 && r > 0 && r < 100 && Number.isInteger(months) && months >= 1 && months <= 120 && start
+  const rateOk = r > 0 && r < 100
+  const termOk = Number.isInteger(months) && months >= 1 && months <= 120
 
   // Maturity follows start + term until the user sets it; interest follows the formula until edited.
   const autoMaturity = start && months > 0 ? isoDay(addMonths(dayAt(start), months)) : ''
   const effMaturity = maturityTouched && maturity ? maturity : autoMaturity
-  const formula = valid ? expectedInterest(principal, r, months) : 0
+  const formula = principal > 0 && rateOk && termOk ? expectedInterest(principal, r, months) : 0
   const effInterest = interestTouched ? interest : formula
 
+  // In the order of the form: a failed save goes to the first one.
+  const problems = {
+    bank: !bankOk && 'Choose a bank',
+    name: !name.trim() && 'Enter a name',
+    principal: !(principal > 0) && 'Enter the amount',
+    rate: !rateOk && (rate.trim() ? 'Enter a rate between 0 and 100' : 'Enter the interest rate'),
+    term: !termOk && 'Enter 1 to 120 months',
+    start: !start && 'Choose the start date',
+    maturity: !!start && termOk && effMaturity <= start && 'Must be after the start date',
+  }
+  const shown: Partial<typeof problems> = tried ? problems : {}
+  const mark = (key: keyof typeof problems) =>
+    shown[key] ? { 'aria-invalid': true, 'aria-describedby': `dep-${key}-problem` } : {}
+
   async function save() {
-    if (!valid) return
-    if (effMaturity <= start) return setError('Maturity must be after the start date')
+    const first = Object.entries(problems).find(([, text]) => text)?.[0]
+    if (first) {
+      setTried(true)
+      const box = document.getElementById(`dep-${first}-box`)
+      box?.scrollIntoView?.({ block: 'center' })
+      box?.querySelector<HTMLElement>('input, button, a')?.focus({ preventScroll: true })
+      return
+    }
     setBusy(true)
     setError('')
     const payload = {
@@ -122,6 +149,7 @@ export function DepositSheet({
 
   return (
     <BottomSheet open={open} onClose={onClose} title={deposit ? 'Edit deposit' : draft ? 'Renew deposit' : 'New deposit'}>
+      <div id="dep-bank-box">
       <p className="mb-1.5 text-xs text-text-secondary" id="dep-bank">Bank</p>
       {choices.length === 0 ? (
         <p className="rounded-[var(--radius-md)] border border-dashed border-hairline p-3 text-sm text-text-secondary">
@@ -150,39 +178,48 @@ export function DepositSheet({
           })}
         </div>
       )}
+      <Problem id="dep-bank-problem" text={shown.bank} />
+      </div>
       {deposit && !deposit.walletId && !walletId && (
         <p className="mt-1 text-xs text-[var(--color-cat-amber)]">"{deposit.bank}" is not one of your wallets: pick its bank above.</p>
       )}
 
-      <div className="mt-3">
+      <div className="mt-3" id="dep-name-box">
         <Label htmlFor="dep-name">Name</Label>
-        <Input id="dep-name" value={name} onChange={e => setName(e.target.value)} placeholder="6 tháng" className={field} />
+        <Input id="dep-name" value={name} onChange={e => setName(e.target.value)} placeholder="e.g. 6 tháng" {...mark('name')} className={field} />
+        <Problem id="dep-name-problem" text={shown.name} />
       </div>
 
-      <div className="mt-3">
+      <div className="mt-3" id="dep-principal-box">
         <AmountInput value={principal} onChange={setPrincipal} currency="VND" label="Principal" />
+        <Problem id="dep-principal-problem" text={shown.principal} />
       </div>
 
       <div className="mt-3 grid grid-cols-2 gap-3">
-        <div>
+        <div id="dep-rate-box">
           <Label htmlFor="dep-rate">Rate (% / year)</Label>
-          <Input id="dep-rate" inputMode="decimal" value={rate} onChange={e => setRate(e.target.value)} placeholder="8.7" className={field} />
+          <Input id="dep-rate" inputMode="decimal" value={rate} onChange={e => setRate(e.target.value)} placeholder="e.g. 8.7" {...mark('rate')} className={field} />
+          <Problem id="dep-rate-problem" text={shown.rate} />
         </div>
-        <div>
+        <div id="dep-term-box">
           <Label htmlFor="dep-term">Term (months)</Label>
-          <Input id="dep-term" inputMode="numeric" value={term} onChange={e => setTerm(e.target.value.replace(/\D/g, ''))} className={field} />
+          <Input id="dep-term" inputMode="numeric" value={term} onChange={e => setTerm(e.target.value.replace(/\D/g, ''))} {...mark('term')} className={field} />
+          <Problem id="dep-term-problem" text={shown.term} />
         </div>
-        <div>
+        <div id="dep-start-box">
           <Label htmlFor="dep-start">Start date</Label>
-          <Input id="dep-start" type="date" value={start} onChange={e => setStart(e.target.value)} className={`${field} text-text-primary`} />
+          <Input id="dep-start" type="date" value={start} onChange={e => setStart(e.target.value)} {...mark('start')} className={`${field} text-text-primary`} />
+          <Problem id="dep-start-problem" text={shown.start} />
         </div>
-        <div>
+        <div id="dep-maturity-box">
           <Label htmlFor="dep-maturity">Maturity date</Label>
           <Input
             id="dep-maturity" type="date" value={effMaturity}
             onChange={e => { setMaturity(e.target.value); setMaturityTouched(!!e.target.value) }}
+            {...mark('maturity')}
             className={`${field} text-text-primary`}
           />
+          <Problem id="dep-maturity-problem" text={shown.maturity} />
         </div>
       </div>
 
@@ -193,7 +230,7 @@ export function DepositSheet({
           currency="VND"
           label="Interest at maturity"
         />
-        {interestTouched && interest !== formula && valid ? (
+        {interestTouched && interest !== formula && formula > 0 ? (
           <button type="button" onClick={() => setInterestTouched(false)} className="mt-1 text-xs text-primary">
             Use formula ({formatAmount(formula, 'VND')})
           </button>
@@ -209,7 +246,7 @@ export function DepositSheet({
 
       {error && <p className="mt-3 text-sm text-danger">{error}</p>}
 
-      <Button onClick={save} disabled={busy || !valid} className="mt-4 w-full">
+      <Button onClick={save} disabled={busy} className="mt-4 w-full">
         {busy ? 'Saving…' : deposit ? 'Save' : 'Add deposit'}
       </Button>
 
