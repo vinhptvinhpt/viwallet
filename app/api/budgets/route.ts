@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getUser } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { WITHOUT_NOT_SPENDING } from '@/lib/spending'
 import { z } from 'zod'
 import { startOfMonth, endOfMonth } from 'date-fns'
 type BudgetWithCategory = {
@@ -50,6 +51,7 @@ export async function GET() {
       date: { gte: monthStart, lte: monthEnd },
     }
     if (budget.categoryId) where.categoryId = budget.categoryId
+    else Object.assign(where, WITHOUT_NOT_SPENDING)
 
     const agg = await prisma.transaction.aggregate({
       where,

@@ -11,6 +11,7 @@ const patchSchema = z.object({
   icon: z.string().min(1).optional(),
   color: z.string().min(1).optional(),
   parentCategoryId: z.string().uuid().nullable().optional(),
+  notSpending: z.boolean().optional(),
 })
 
 async function getOwnedCategory(id: string, userId: string) {

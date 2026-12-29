@@ -15,6 +15,7 @@ export interface CategoryWithUsage {
   type: 'EXPENSE' | 'INCOME'
   parentCategoryId: string | null
   sortOrder: number
+  notSpending: boolean
   usage: number
 }
 
@@ -28,7 +29,7 @@ export interface TransactionWithRelations {
   date: string
   note: string | null
   photos: string[]
-  category: { id: string; name: string; icon: string; color: string }
+  category: { id: string; name: string; icon: string; color: string; notSpending?: boolean }
   wallet: { id: string; name: string; currency: string; color: string }
   trip: { id: string; name: string } | null
   labels?: LabelRef[]

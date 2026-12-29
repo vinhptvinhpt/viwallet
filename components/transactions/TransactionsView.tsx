@@ -13,6 +13,7 @@ import Skeleton from '@/components/ui/Skeleton'
 import EmptyState from '@/components/shared/EmptyState'
 import { formatAmount } from '@/lib/currency'
 import { placeTransaction } from '@/lib/txn-list'
+import { countsAsSpending } from '@/lib/spending'
 import {
   EMPTY_FILTERS, countActiveFilters, filtersToParams, periodLabel, shiftMonth, type TxFilters,
 } from '@/lib/txn-query'
@@ -131,6 +132,7 @@ export function TransactionsView({ initialTransactions, initialWallets }: Transa
     fetch(`/api/transactions/stats?${params}`).then(r => r.json()).then(s => { if (typeof s?.count === 'number') setStats(s) }).catch(() => {})
   }
 
+  const byCategory = filters.categoryIds.length > 0
   const grouped = useMemo(() => {
     const days: { day: string; txs: TransactionWithRelations[]; net: number }[] = []
     for (const tx of transactions) {
@@ -138,10 +140,12 @@ export function TransactionsView({ initialTransactions, initialWallets }: Transa
       let g = days[days.length - 1]
       if (!g || g.day !== day) { g = { day, txs: [], net: 0 }; days.push(g) }
       g.txs.push(tx)
+      // The same rule as the total above the list.
+      if (tx.type === 'EXPENSE' && !byCategory && !countsAsSpending(tx)) continue
       g.net += tx.type === 'INCOME' ? tx.convertedAmount : -tx.convertedAmount
     }
     return days
-  }, [transactions])
+  }, [transactions, byCategory])
 
   const activeCount = countActiveFilters(filters)
   const hasAnyFilter = activeCount > 0 || filters.q.trim() !== ''

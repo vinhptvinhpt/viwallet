@@ -27,3 +27,10 @@ test('empty query yields only the user scope', () => {
   const w = buildTransactionWhere('u1', {})
   expect(w).toEqual({ userId: 'u1' })
 })
+
+test('Expense leaves out categories that are not spending, unless they are picked by name', () => {
+  const not = { type: 'EXPENSE', category: { notSpending: true } }
+  expect(buildTransactionWhere('u1', { type: 'EXPENSE' }).NOT).toEqual(not)
+  expect(buildTransactionWhere('u1', { type: 'EXPENSE', categoryIds: 'savings' }).NOT).toBeUndefined()
+  expect(buildTransactionWhere('u1', { type: 'INCOME' }).NOT).toBeUndefined()
+})

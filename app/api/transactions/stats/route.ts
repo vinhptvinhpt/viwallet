@@ -11,12 +11,20 @@ export async function GET(request: Request) {
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const { searchParams } = new URL(request.url)
-  const groups = await prisma.transaction.groupBy({
-    by: ['type'],
-    where: buildTransactionWhere(user.id, Object.fromEntries(searchParams)),
-    _count: { _all: true },
-    _sum: { convertedAmount: true },
-  })
+  const where = buildTransactionWhere(user.id, Object.fromEntries(searchParams))
+  const [groups, notSpent] = await Promise.all([
+    prisma.transaction.groupBy({
+      by: ['type'],
+      where,
+      _count: { _all: true },
+      _sum: { convertedAmount: true },
+    }),
+    // Listed, but not part of the spending total. Categories picked by name are always added up.
+    searchParams.get('categoryIds') ? null : prisma.transaction.aggregate({
+      where: { AND: [where, { type: 'EXPENSE', category: { notSpending: true } }] },
+      _sum: { convertedAmount: true },
+    }),
+  ])
 
   let count = 0, income = 0, expense = 0
   for (const g of groups) {
@@ -24,5 +32,6 @@ export async function GET(request: Request) {
     if (g.type === 'INCOME') income += g._sum.convertedAmount ?? 0
     else expense += g._sum.convertedAmount ?? 0
   }
+  expense -= notSpent?._sum.convertedAmount ?? 0
   return NextResponse.json({ count, income, expense })
 }

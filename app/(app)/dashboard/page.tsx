@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation'
 import { startOfMonth, endOfMonth } from 'date-fns'
 import { getUser } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { countsAsSpending } from '@/lib/spending'
 import { DashboardView } from '@/components/dashboard/DashboardView'
 
 export default async function DashboardPage() {
@@ -31,7 +32,7 @@ export default async function DashboardPage() {
     }),
     prisma.transaction.findMany({
       where: { userId: user.id, date: { gte: monthStart, lte: monthEnd } },
-      include: { category: { select: { name: true, icon: true, color: true } } },
+      include: { category: { select: { name: true, icon: true, color: true, notSpending: true } } },
     }),
     // Next deposits to mature (overdue ones first): one indexed query, run with the others.
     prisma.termDeposit.findMany({
@@ -48,7 +49,7 @@ export default async function DashboardPage() {
   // Compute spent for budgets in-memory from month transactions
   const rawBudgetsWithSpent = rawBudgets.map(budget => {
     const spent = monthTxs
-      .filter(t => t.type === 'EXPENSE' && (!budget.categoryId || t.categoryId === budget.categoryId))
+      .filter(t => (budget.categoryId ? t.type === 'EXPENSE' && t.categoryId === budget.categoryId : countsAsSpending(t)))
       .reduce((sum, t) => sum + t.convertedAmount, 0)
     return { ...budget, spent }
   })
@@ -58,17 +59,17 @@ export default async function DashboardPage() {
     .filter(t => t.type === 'INCOME')
     .reduce((s, t) => s + t.convertedAmount, 0)
   const totalExpense = monthTxs
-    .filter(t => t.type === 'EXPENSE')
+    .filter(countsAsSpending)
     .reduce((s, t) => s + t.convertedAmount, 0)
 
   const catMap = new Map<string, { name: string; icon: string; color: string; amount: number }>()
-  for (const tx of monthTxs.filter(t => t.type === 'EXPENSE')) {
+  for (const tx of monthTxs.filter(countsAsSpending)) {
     const key = tx.categoryId
     const existing = catMap.get(key)
     if (existing) {
       existing.amount += tx.convertedAmount
     } else {
-      catMap.set(key, { ...tx.category, amount: tx.convertedAmount })
+      catMap.set(key, { name: tx.category.name, icon: tx.category.icon, color: tx.category.color, amount: tx.convertedAmount })
     }
   }
   const byCategory = [...catMap.values()].sort((a, b) => b.amount - a.amount).slice(0, 6)

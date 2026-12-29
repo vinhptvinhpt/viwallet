@@ -3,6 +3,7 @@ import { getUser } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { MONTH, addMonth } from '@/lib/months'
 import { buildReview } from '@/lib/review'
+import { WITHOUT_NOT_SPENDING } from '@/lib/spending'
 
 export const dynamic = 'force-dynamic'
 
@@ -20,6 +21,7 @@ export async function GET(request: Request) {
   const rows = await prisma.transaction.findMany({
     where: {
       userId: user.id, type: { in: ['EXPENSE', 'INCOME'] }, date: { gte: start(addMonth(month, -3)), lt: start(addMonth(month, 1)) },
+      ...WITHOUT_NOT_SPENDING,
       ...(walletIds.length ? { walletId: { in: walletIds } } : {}),
     },
     select: {

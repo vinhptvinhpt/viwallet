@@ -94,6 +94,7 @@ model Category {
   type             CategoryType
   parentCategoryId String?
   sortOrder        Int           @default(0)
+  notSpending      Boolean       @default(false)
   user             User?         @relation(fields: [userId], references: [id], onDelete: Cascade)
   parentCategory   Category?     @relation("SubCategories", fields: [parentCategoryId], references: [id])
   subCategories    Category[]    @relation("SubCategories")

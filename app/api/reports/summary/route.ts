@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { getUser } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { buildReport, previousRange, type Effect } from '@/lib/report'
+import { WITHOUT_NOT_SPENDING } from '@/lib/spending'
 
 const parseDate = (s: string | null) => {
   if (!s) return null
@@ -38,7 +39,7 @@ export async function GET(request: Request) {
 
   const [txs, prevTxs, wallets, txEffects, transfers] = await Promise.all([
     prisma.transaction.findMany({
-      where: { userId: user.id, type: { in: ['INCOME', 'EXPENSE'] }, date: { gte: from, lte: to }, ...walletFilter },
+      where: { userId: user.id, type: { in: ['INCOME', 'EXPENSE'] }, date: { gte: from, lte: to }, ...walletFilter, ...WITHOUT_NOT_SPENDING },
       select: {
         id: true, type: true, convertedAmount: true, date: true, note: true, walletId: true,
         category: {
@@ -50,7 +51,7 @@ export async function GET(request: Request) {
       },
     }),
     prisma.transaction.findMany({
-      where: { userId: user.id, type: { in: ['INCOME', 'EXPENSE'] }, date: { gte: prev.from, lte: prev.to }, ...walletFilter },
+      where: { userId: user.id, type: { in: ['INCOME', 'EXPENSE'] }, date: { gte: prev.from, lte: prev.to }, ...walletFilter, ...WITHOUT_NOT_SPENDING },
       select: { type: true, convertedAmount: true, category: { select: { id: true, parentCategoryId: true } } },
     }),
     prisma.wallet.findMany({

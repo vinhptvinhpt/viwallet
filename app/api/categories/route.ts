@@ -12,6 +12,7 @@ const categorySchema = z.object({
   color: z.string().min(1),
   type: z.enum(['EXPENSE', 'INCOME']),
   parentCategoryId: z.string().uuid().nullable().optional(),
+  notSpending: z.boolean().optional(),
 })
 
 export async function GET(request: Request) {

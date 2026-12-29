@@ -33,6 +33,7 @@ export function CategorySheet({ open, onClose, onSaved, editing, categories = []
   const [color, setColor] = useState('#7C6FE8')
   const [type, setType] = useState<'EXPENSE' | 'INCOME'>('EXPENSE')
   const [parentId, setParentId] = useState('')
+  const [notSpending, setNotSpending] = useState(false)
 
   const hasChildren = !!editing && categories.some(c => c.parentCategoryId === editing.id)
   const parentOptions = categories
@@ -52,12 +53,14 @@ export function CategorySheet({ open, onClose, onSaved, editing, categories = []
         setColor(editing.color)
         setType(editing.type as 'EXPENSE' | 'INCOME')
         setParentId(editing.parentCategoryId ?? '')
+        setNotSpending(editing.notSpending)
       } else {
         setName('')
         setIcon('circle-dot')
         setColor('#7C6FE8')
         setType('EXPENSE')
         setParentId('')
+        setNotSpending(false)
       }
       setError(null)
     }
@@ -94,6 +97,7 @@ export function CategorySheet({ open, onClose, onSaved, editing, categories = []
           name: name.trim(), icon, color,
           ...(!editing && { type }),
           parentCategoryId: parentId || null,
+          notSpending: type === 'EXPENSE' && notSpending,
         }),
       })
       if (res.ok) {
@@ -195,6 +199,27 @@ export function CategorySheet({ open, onClose, onSaved, editing, categories = []
                 <p className="text-xs text-text-secondary mt-1">This category is a group with sub-categories, so it stays top-level.</p>
               )}
             </div>
+
+            {type === 'EXPENSE' && (
+              <div className="mb-4 flex items-center gap-3">
+                <div className="min-w-0 flex-1">
+                  <p id="cat-not-spending" className="text-sm font-medium text-text-primary">Don&apos;t count as spending</p>
+                  <p className="text-xs text-text-secondary">
+                    For money you still own, like savings. Wallets still change.{hasChildren && ' Sub-categories have their own switch.'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={notSpending}
+                  aria-labelledby="cat-not-spending"
+                  onClick={() => setNotSpending(v => !v)}
+                  className={`relative inline-flex h-6 w-10 flex-shrink-0 items-center rounded-full transition-colors ${notSpending ? 'bg-primary' : 'bg-surface-2'}`}
+                >
+                  <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${notSpending ? 'translate-x-5' : 'translate-x-1'}`} />
+                </button>
+              </div>
+            )}
 
             {/* Color */}
             <div className="mb-4">

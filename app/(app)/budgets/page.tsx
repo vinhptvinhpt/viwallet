@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation'
 import { startOfMonth, endOfMonth } from 'date-fns'
 import { getUser } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
+import { countsAsSpending } from '@/lib/spending'
 import { BudgetsView } from '@/components/budgets/BudgetsView'
 
 export default async function BudgetsPage() {
@@ -26,15 +27,17 @@ export default async function BudgetsPage() {
         date: { gte: monthStart, lte: monthEnd },
       },
       select: {
+        type: true,
         categoryId: true,
         convertedAmount: true,
+        category: { select: { notSpending: true } },
       },
     }),
   ])
 
   const budgetsWithSpent = rawBudgets.map(budget => {
     const spent = monthExpenses
-      .filter(t => !budget.categoryId || t.categoryId === budget.categoryId)
+      .filter(t => (budget.categoryId ? t.categoryId === budget.categoryId : countsAsSpending(t)))
       .reduce((sum, t) => sum + t.convertedAmount, 0)
     return { ...budget, spent }
   })

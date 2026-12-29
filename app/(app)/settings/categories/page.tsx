@@ -123,6 +123,9 @@ export default function CategoriesSettingsPage() {
                         {isSystem && (
                           <p className="text-xs text-text-secondary">System</p>
                         )}
+                        {cat.notSpending && (
+                          <p className="text-xs text-text-secondary">Not counted as spending</p>
+                        )}
                       </div>
                       {!isSystem && (
                         <div className="flex items-center gap-1 shrink-0">

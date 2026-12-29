@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { prisma } from '@/lib/prisma'
+import { WITHOUT_NOT_SPENDING } from '@/lib/spending'
 import { deviceUser } from '@/lib/device-token'
 import { loadFavorites } from '@/lib/favorites-data'
 import { daysUntil, interestOf } from '@/lib/deposits'
@@ -30,7 +31,7 @@ export async function GET(request: Request) {
   const monthStart = new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), 1) - tz)
 
   const spent = (gte: Date) => prisma.transaction.aggregate({
-    where: { userId, type: 'EXPENSE', date: { gte, lte: new Date(dayStart.getTime() + 86_400_000 - 1) } },
+    where: { userId, type: 'EXPENSE', date: { gte, lte: new Date(dayStart.getTime() + 86_400_000 - 1) }, ...WITHOUT_NOT_SPENDING },
     _sum: { convertedAmount: true },
   })
   const [today, month, favorites, deposit] = await Promise.all([
