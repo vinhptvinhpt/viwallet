@@ -36,7 +36,7 @@ export function settlePlan(principal: number, received: number, bankWalletId: st
 export type ReconcileMode = 'RECORD' | 'ADJUST'
 
 /** Savings and investment wallets change in value without spending, so they default to a plain adjustment. */
-export const defaultReconcileMode = (purpose: string): ReconcileMode => (purpose === 'SAVINGS' ? 'ADJUST' : 'RECORD')
+export const defaultReconcileMode = (purpose: string): ReconcileMode => (purpose === 'SPENDING' ? 'RECORD' : 'ADJUST')
 
 export function reconcileEntry(current: number, actual: number) {
   const diff = Math.round(actual) - Math.round(current)

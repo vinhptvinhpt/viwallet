@@ -505,7 +505,7 @@ export function parseQuickAdd(input: string, ctx: QuickAddContext): QuickAddResu
         removed.add(before)
       }
     } else {
-      walletId = (ctx.wallets.find((w) => w.purpose !== 'SAVINGS') ?? ctx.wallets[0]).id
+      walletId = (ctx.wallets.find((w) => w.purpose === 'SPENDING') ?? ctx.wallets[0]).id
     }
   }
 

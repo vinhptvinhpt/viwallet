@@ -8,6 +8,7 @@ import {
 } from 'date-fns'
 import { ArrowDownRight, ArrowLeft, ArrowUpRight, ChevronLeft, ChevronRight } from 'lucide-react'
 import type { Report } from '@/lib/report'
+import { WALLET_GROUPS, walletGroup } from '@/lib/wallet-groups'
 import type { Wallet } from '@/types'
 import Skeleton from '@/components/ui/Skeleton'
 import AnimatedNumber from '@/components/motion/AnimatedNumber'
@@ -192,8 +193,9 @@ export default function ReportsPage() {
 
   useEffect(() => { setDrill(null); setHovered(null) }, [catType, range, walletIds])
 
-  const spendingIds = wallets.filter(w => w.purpose !== 'SAVINGS').map(w => w.id)
-  const savingsIds = wallets.filter(w => w.purpose === 'SAVINGS').map(w => w.id)
+  const groups = WALLET_GROUPS
+    .map(g => ({ ...g, ids: wallets.filter(w => walletGroup(w) === g.value).map(w => w.id) }))
+    .filter(g => g.ids.length > 0)
   const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every(x => b.includes(x))
 
   function choosePreset(p: Preset) {
@@ -252,12 +254,9 @@ export default function ReportsPage() {
         {wallets.length > 0 && (
           <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none]">
             <Chip active={walletIds.length === 0} onClick={() => setWalletIds([])} color="var(--color-text-secondary)">All wallets</Chip>
-            {spendingIds.length > 0 && savingsIds.length > 0 && (
-              <>
-                <Chip active={walletIds.length > 0 && sameSet(walletIds, spendingIds)} onClick={() => setWalletIds(spendingIds)} color="var(--color-text-secondary)">Spending</Chip>
-                <Chip active={walletIds.length > 0 && sameSet(walletIds, savingsIds)} onClick={() => setWalletIds(savingsIds)} color="var(--color-text-secondary)">Savings</Chip>
-              </>
-            )}
+            {groups.length > 1 && groups.map(g => (
+              <Chip key={g.value} active={sameSet(walletIds, g.ids)} onClick={() => setWalletIds(g.ids)} color="var(--color-text-secondary)">{g.label}</Chip>
+            ))}
             <span className="mx-1 w-px shrink-0 bg-[var(--color-border-hairline)]" />
             {wallets.map(w => (
               <Chip key={w.id} active={walletIds.includes(w.id)} onClick={() => toggleWallet(w.id)} color={w.color}>{w.name}</Chip>

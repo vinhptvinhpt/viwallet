@@ -2,13 +2,14 @@ import { NextResponse } from 'next/server'
 import { getUser } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { z } from 'zod'
+import { WALLET_GROUP_VALUES } from '@/lib/wallet-groups'
 
 const updateSchema = z.object({
   name: z.string().min(1).max(50).optional(),
   icon: z.string().optional(),
   color: z.string().regex(/^#[0-9A-Fa-f]{6}$/).optional(),
   type: z.enum(['CASH', 'CARD', 'BANK', 'EWALLET']).optional(),
-  purpose: z.enum(['SPENDING', 'SAVINGS']).optional(),
+  purpose: z.enum(WALLET_GROUP_VALUES).optional(),
   archived: z.boolean().optional(),
   excludeFromTotal: z.boolean().optional(),
   // Desired balance now, in minor units. Applied by shifting initialBalance, so no transaction is created.

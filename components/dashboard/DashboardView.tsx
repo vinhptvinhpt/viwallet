@@ -3,6 +3,7 @@ import { useRouter } from 'next/navigation'
 import dynamic from 'next/dynamic'
 import { useState } from 'react'
 import { formatAmount } from '@/lib/currency'
+import { WALLET_GROUPS, byWalletGroup, walletGroup } from '@/lib/wallet-groups'
 import AnimatedNumber from '@/components/motion/AnimatedNumber'
 import Skeleton from '@/components/ui/Skeleton'
 import IconTile from '@/components/shared/IconTile'
@@ -101,14 +102,9 @@ export function DashboardView({
 
   const counted = wallets.filter(w => !w.excludeFromTotal)
   const sumOf = (list: Wallet[]) => list.reduce((sum: number, w) => sum + w.currentBalance, 0)
-  const spendingTotal = sumOf(counted.filter(w => w.purpose !== 'SAVINGS'))
-  const savingsTotal = sumOf(counted.filter(w => w.purpose === 'SAVINGS'))
-  const netWorth = spendingTotal + savingsTotal
-  // Spending wallets first, then savings, keeping each group's own order.
-  const orderedWallets = [
-    ...wallets.filter(w => w.purpose !== 'SAVINGS'),
-    ...wallets.filter(w => w.purpose === 'SAVINGS'),
-  ]
+  const netWorth = sumOf(counted)
+  const groupTotals = WALLET_GROUPS.map(g => ({ ...g, total: sumOf(counted.filter(w => walletGroup(w) === g.value)) }))
+  const orderedWallets = byWalletGroup(wallets)
 
   // Top budget by spend percentage for the quick-stat card
   const topBudget = budgets.length > 0
@@ -160,19 +156,16 @@ export function DashboardView({
           />
         )}
 
-        <div className="grid grid-cols-2 gap-3 mt-3">
-          <div className="rounded-[var(--radius-md)] bg-surface-2 px-3 py-2">
-            <p className="text-xs text-text-secondary">Spending</p>
-            <p className="text-base font-bold tabular-nums text-text-primary truncate">
-              {formatAmount(spendingTotal, baseCurrency)}
-            </p>
-          </div>
-          <div className="rounded-[var(--radius-md)] bg-surface-2 px-3 py-2">
-            <p className="text-xs text-text-secondary">Savings</p>
-            <p className="text-base font-bold tabular-nums text-text-primary truncate">
-              {formatAmount(savingsTotal, baseCurrency)}
-            </p>
-          </div>
+        {/* Rows on a phone: three amounts side by side would be cut off. */}
+        <div className="mt-3 grid gap-2 sm:grid-cols-3 sm:gap-3">
+          {groupTotals.map(g => (
+            <div key={g.value} className="flex items-baseline justify-between gap-3 rounded-[var(--radius-md)] bg-surface-2 px-3 py-2 sm:block">
+              <p className="text-xs text-text-secondary">{g.label}</p>
+              <p className="text-base font-bold tabular-nums text-text-primary truncate">
+                {formatAmount(g.total, baseCurrency)}
+              </p>
+            </div>
+          ))}
         </div>
 
         {hasTrend && !loading && (

@@ -25,9 +25,9 @@ export interface Deposit {
   createdAt: string
 }
 
-/** Banks as the user set them up in Settings > Wallets: savings and bank-type wallets first. */
+/** Banks as the user set them up in Settings > Wallets: savings and bank-type wallets first, investments last. */
 export function bankChoices(wallets: BankWallet[]) {
-  const rank = (w: BankWallet) => (w.purpose === 'SAVINGS' ? 0 : w.type === 'BANK' ? 1 : 2)
+  const rank = (w: BankWallet) => (w.purpose === 'SAVINGS' ? 0 : w.purpose === 'INVESTMENT' ? 3 : w.type === 'BANK' ? 1 : 2)
   return [...wallets].sort((a, b) => rank(a) - rank(b))
 }
 

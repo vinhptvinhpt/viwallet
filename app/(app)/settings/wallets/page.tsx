@@ -5,17 +5,16 @@ import { useRouter } from 'next/navigation'
 import { Reorder, useDragControls } from 'motion/react'
 import { Wallet } from '@/types'
 import { formatAmount } from '@/lib/currency'
+import { WALLET_GROUPS, byWalletGroup, walletGroup, type WalletGroup } from '@/lib/wallet-groups'
 import { WalletModal } from '@/components/wallets/WalletModal'
 import { ReconcileSheet } from '@/components/wallets/ReconcileSheet'
 import { Button } from '@/components/ui/button'
 import { GripVerticalIcon, PlusIcon, PencilIcon } from 'lucide-react'
 
-type Group = 'SPENDING' | 'SAVINGS'
-const GROUPS: Group[] = ['SPENDING', 'SAVINGS']
-const groupOf = (w: Wallet): Group => (w.purpose === 'SAVINGS' ? 'SAVINGS' : 'SPENDING')
-
-/** Spending wallets first, then savings: the order the dashboard shows. */
-const byGroup = (list: Wallet[]) => GROUPS.flatMap(g => list.filter(w => groupOf(w) === g))
+type Group = WalletGroup
+const groupOf = walletGroup
+/** The order the dashboard shows. */
+const byGroup = (list: Wallet[]) => byWalletGroup(list)
 
 function WalletItem({
   wallet,
@@ -155,13 +154,13 @@ export default function WalletsSettingsPage() {
         <p className="text-slate-400">No wallets yet. Create one to get started.</p>
       ) : (
         <div className="flex flex-col gap-6">
-          {GROUPS.map(group => {
+          {WALLET_GROUPS.map(({ value: group, label }) => {
             const list = wallets.filter(w => groupOf(w) === group)
             if (list.length === 0) return null
             return (
               <section key={group}>
                 <h2 className="text-xs font-semibold uppercase tracking-wider text-text-secondary mb-2">
-                  {group === 'SAVINGS' ? 'Savings' : 'Spending'}
+                  {label}
                 </h2>
                 <Reorder.Group
                   axis="y"

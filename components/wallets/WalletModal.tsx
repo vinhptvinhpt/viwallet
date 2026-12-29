@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { AmountInput } from '@/components/shared/AmountInput'
+import { WALLET_GROUPS, groupLabel, walletGroup, type WalletGroup } from '@/lib/wallet-groups'
 
 interface WalletModalProps {
   open: boolean
@@ -22,18 +23,12 @@ interface WalletModalProps {
   onSuccess?: () => void
 }
 
-type Purpose = 'SPENDING' | 'SAVINGS'
 type WType = 'CASH' | 'CARD' | 'BANK' | 'EWALLET'
 
 export const WALLET_COLORS = [
   '#0D47A1', '#2563EB', '#039BE5', '#00897B', '#43A047', '#7CB342',
   '#F9A825', '#FB8C00', '#E53935', '#AD1457', '#8E24AA', '#5E35B1',
   '#6D4C41', '#546E7A', '#212121',
-]
-
-const PURPOSES: { value: Purpose; label: string; hint: string }[] = [
-  { value: 'SPENDING', label: 'Spending', hint: 'Day-to-day money' },
-  { value: 'SAVINGS', label: 'Savings', hint: 'Money set aside' },
 ]
 
 const TYPES: { value: WType; label: string }[] = [
@@ -52,7 +47,7 @@ export function WalletModal({ open, onOpenChange, wallet, onSuccess }: WalletMod
   const [name, setName] = useState('')
   const [currency, setCurrency] = useState('VND')
   const [color, setColor] = useState(WALLET_COLORS[1])
-  const [purpose, setPurpose] = useState<Purpose>('SPENDING')
+  const [purpose, setPurpose] = useState<WalletGroup>('SPENDING')
   const [type, setType] = useState<WType>('CASH')
   const [balance, setBalance] = useState(0) // magnitude, minor units
   const [negative, setNegative] = useState(false)
@@ -67,7 +62,7 @@ export function WalletModal({ open, onOpenChange, wallet, onSuccess }: WalletMod
     setName(wallet?.name ?? '')
     setCurrency(wallet?.currency ?? 'VND')
     setColor(wallet?.color ?? WALLET_COLORS[1])
-    setPurpose((wallet?.purpose as Purpose) ?? 'SPENDING')
+    setPurpose(wallet ? walletGroup(wallet) : 'SPENDING')
     setType((wallet?.type as WType) ?? 'CASH')
     setBalance(Math.abs(Math.round(bal)))
     setNegative(bal < 0)
@@ -118,7 +113,7 @@ export function WalletModal({ open, onOpenChange, wallet, onSuccess }: WalletMod
             style={{ backgroundColor: color }}
           >
             <p className="text-sm font-semibold truncate">{name || 'Wallet name'}</p>
-            <p className="text-xs opacity-80">{purpose === 'SAVINGS' ? 'Savings' : 'Spending'}</p>
+            <p className="text-xs opacity-80">{groupLabel(purpose)}</p>
           </div>
 
           <div className="flex gap-3">
@@ -150,8 +145,8 @@ export function WalletModal({ open, onOpenChange, wallet, onSuccess }: WalletMod
 
           <div className="flex flex-col gap-1.5">
             <Label>Wallet group</Label>
-            <div className="grid grid-cols-2 gap-2">
-              {PURPOSES.map(p => (
+            <div className="grid grid-cols-3 gap-2">
+              {WALLET_GROUPS.map(p => (
                 <button key={p.value} type="button" onClick={() => setPurpose(p.value)} className={segBtn(purpose === p.value)}>
                   {p.label}
                   <span className="block text-[11px] font-normal opacity-70">{p.hint}</span>

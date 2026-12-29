@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { getUser } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { z } from 'zod'
+import { WALLET_GROUP_VALUES } from '@/lib/wallet-groups'
 
 const walletSchema = z.object({
   name: z.string().min(1).max(50),
@@ -10,7 +11,7 @@ const walletSchema = z.object({
   currency: z.string().length(3),
   initialBalance: z.number().int().default(0),
   type: z.enum(['CASH', 'CARD', 'BANK', 'EWALLET']).default('CASH'),
-  purpose: z.enum(['SPENDING', 'SAVINGS']).default('SPENDING'),
+  purpose: z.enum(WALLET_GROUP_VALUES).default('SPENDING'),
   excludeFromTotal: z.boolean().default(false),
 })
 
