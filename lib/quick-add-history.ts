@@ -18,28 +18,25 @@ export type HistoryModel = Record<string, Record<string, number>>
 /** A suggestion must score at least this much to be used at all. */
 export const MIN_SCORE = 0.3
 
+/** "70k", "1tr2", "15": amounts and bare numbers say nothing about the category; "gs25" and "3d" do. */
+const AMOUNT_WORD = /^(\d+(k|tr|trieu|cu|nghin|ngan|vnd|m)?\d*|\d{3,}d)$/
+
 /**
- * Features of a note: the exact note, every word and every adjacent word pair.
- * `'=' + words.join(' ')` is the exact-match key, so it can never collide with
- * a single word or a pair. Words containing digits ("70k") carry no signal and
- * are dropped, as are empty tokens. Features are unique per note.
+ * Features of a note: the exact note, every word and every adjacent word pair,
+ * once without diacritics (so "ca phe" still finds "cà phê") and once with them,
+ * marked "~" ("quà" the gift is not "quả" the fruit). `=` marks the exact note,
+ * so it can never collide with a single word or a pair. Unique per note.
  */
 export function noteFeatures(note: string): string[] {
-  const words = normalizeSearch(note)
-    .split(/[^a-z0-9]+/)
-    .filter((word) => word !== '' && !/[0-9]/.test(word))
-  if (words.length === 0) return []
-  const features: string[] = [`=${words.join(' ')}`]
-  const seen = new Set(features)
-  const add = (feature: string): void => {
-    if (!seen.has(feature)) {
-      seen.add(feature)
-      features.push(feature)
-    }
+  const features = new Set<string>()
+  for (const [mark, text] of [['', normalizeSearch(note)], ['~', note.normalize('NFC').toLowerCase()]]) {
+    const words = text.split(/[^\p{L}\p{N}]+/u).filter((word) => word !== '' && !AMOUNT_WORD.test(normalizeSearch(word)))
+    if (words.length === 0) continue
+    features.add(`${mark}=${words.join(' ')}`)
+    for (const word of words) features.add(mark + word)
+    for (let i = 0; i + 1 < words.length; i++) features.add(`${mark}${words[i]} ${words[i + 1]}`)
   }
-  for (const word of words) add(word)
-  for (let i = 0; i + 1 < words.length; i++) add(`${words[i]} ${words[i + 1]}`)
-  return features
+  return [...features]
 }
 
 /** Tallies every row's count under each of its note's features. */
@@ -79,7 +76,7 @@ export function suggestCategory(
     let total = 0
     for (const count of Object.values(counts)) total += count
     if (total <= 0) continue
-    const weight = feature.startsWith('=') ? 10 : feature.includes(' ') ? 2 : 1
+    const weight = /^~?=/.test(feature) ? 10 : feature.includes(' ') ? 2 : 1
     const trust = Math.min(1, total / 3)
     for (const [categoryId, count] of Object.entries(counts)) {
       if (!isAllowed(categoryId)) continue
