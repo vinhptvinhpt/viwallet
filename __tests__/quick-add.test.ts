@@ -540,3 +540,11 @@ describe('parseQuickAdd — keywords for non-seeded category names', () => {
     expect(parse('50k grab', { categories: noOwner }).categoryId).toBe('c-taxi-a')
   })
 })
+
+test('a day without a year, typed around New Year, is never almost a year ahead', () => {
+  const on = (text: string, now: Date) => parseQuickAdd(text, { wallets: WALLETS, categories: CATEGORIES, now }).date
+  const newYear = new Date(2027, 0, 1, 16)
+  expect(on('78k đồ ăn vặt 31/12', newYear)).toBe('2026-12-31')
+  expect(on('78k đồ ăn vặt 5/1', newYear)).toBe('2027-01-05')
+  expect(on('78k đồ ăn vặt 31/12/2027', newYear)).toBe('2027-12-31')
+})

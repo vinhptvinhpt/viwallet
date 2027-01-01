@@ -270,7 +270,7 @@ export function TransactionsView({ initialTransactions, initialWallets }: Transa
               <div key={day}>
                 <div className="flex items-center justify-between px-1 py-2">
                   <p className="text-xs text-text-secondary font-semibold uppercase tracking-wide">
-                    {format(new Date(`${day}T00:00:00`), 'EEEE, MMM d')}
+                    {format(new Date(`${day}T00:00:00`), day.startsWith(String(new Date().getFullYear())) ? 'EEEE, MMM d' : 'EEEE, MMM d, yyyy')}
                   </p>
                   <p className={`text-xs font-semibold tabular-nums ${net >= 0 ? 'text-success' : 'text-text-secondary'}`}>
                     {net >= 0 ? '+' : '-'}{formatAmount(Math.abs(net), BASE_CURRENCY)}

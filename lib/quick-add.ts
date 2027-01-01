@@ -126,10 +126,13 @@ function findDate(tokens: string[], now: Date): (SpanMatch & { day: string }) | 
     const day = parseInt(m[1], 10)
     const month = parseInt(m[3], 10)
     const typedYear = m[4]
-    // dd/mm without a year is the current year, even if that day is still ahead.
+    // dd/mm without a year is the current year, unless that is more than a month ahead:
+    // "31/12" typed on 1 January is yesterday.
+    const thisYear = now.getFullYear()
+    const farAhead = new Date(thisYear, month - 1, day) > addDays(now, 31)
     const year = typedYear
       ? typedYear.length === 2 ? 2000 + parseInt(typedYear, 10) : parseInt(typedYear, 10)
-      : now.getFullYear()
+      : farAhead ? thisYear - 1 : thisYear
     // e.g. 31/2 — invalid, stays in the note
     if (month < 1 || month > 12 || day < 1 || day > daysInMonth(year, month)) continue
     // "ngày 08/12": the word before the date belongs to it, not to the note.
